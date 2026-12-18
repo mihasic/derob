@@ -1,0 +1,55 @@
+import type { HouseSpec } from './types';
+
+export const HOUSE_CATALOG: HouseSpec[] = [
+  {
+    id: 'palm-bungalow',
+    name: 'Коттедж у мельницы',
+    district: 'Пригород',
+    price: 45000,
+    garageSlots: 2,
+    spawnPos: { x: 460, y: 0.5, z: -480 },
+    spawnHeading: Math.PI,
+    displaySlots: [
+      { pos: { x: 446, y: 0.5, z: -502 }, heading: Math.PI },
+      { pos: { x: 458, y: 0.5, z: -502 }, heading: Math.PI },
+    ],
+    description: 'Уютный кирпичный коттедж с парковкой на 2 авто и видом на башню.',
+    accentColor: '#38bdf8',
+  },
+  {
+    id: 'hillside-villa',
+    name: 'Вилла у канала',
+    district: 'Район каналов',
+    price: 185000,
+    garageSlots: 4,
+    spawnPos: { x: 580, y: 0.5, z: -480 },
+    spawnHeading: Math.PI,
+    displaySlots: [
+      { pos: { x: 562, y: 0.5, z: -504 }, heading: Math.PI },
+      { pos: { x: 572, y: 0.5, z: -504 }, heading: Math.PI },
+      { pos: { x: 582, y: 0.5, z: -504 }, heading: Math.PI },
+      { pos: { x: 592, y: 0.5, z: -504 }, heading: Math.PI },
+    ],
+    description: 'Современная стеклянная вилла с площадкой на 4 автомобиля и зоной тюнинга.',
+    accentColor: '#a855f7',
+  },
+  {
+    id: 'coastal-estate',
+    name: 'Пентхаус у залива',
+    district: 'Набережная',
+    price: 620000,
+    garageSlots: 6,
+    spawnPos: { x: 640, y: 0.5, z: 460 },
+    spawnHeading: -Math.PI / 2,
+    displaySlots: [
+      { pos: { x: 660, y: 0.5, z: 432 }, heading: -Math.PI / 2 },
+      { pos: { x: 660, y: 0.5, z: 444 }, heading: -Math.PI / 2 },
+      { pos: { x: 660, y: 0.5, z: 456 }, heading: -Math.PI / 2 },
+      { pos: { x: 660, y: 0.5, z: 468 }, heading: -Math.PI / 2 },
+      { pos: { x: 660, y: 0.5, z: 480 }, heading: -Math.PI / 2 },
+      { pos: { x: 660, y: 0.5, z: 492 }, heading: -Math.PI / 2 },
+    ],
+    description: 'Флагманская резиденция на набережной с галереей на 6 гиперкаров.',
+    accentColor: '#f59e0b',
+  },
+];

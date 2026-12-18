@@ -1,0 +1,133 @@
+{
+  "generatedAt": "2026-12-18T15:03:43.029Z",
+  "items": [
+    {
+      "name": "Ferrari 458 Italia (Three.js Examples)",
+      "sourceUrl": "https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/ferrari.glb",
+      "license": "CC-BY 4.0 (Model by vicent091036, via Three.js Examples)",
+      "creator": "vicent091036 / Three.js",
+      "localPath": "public/assets/models/vehicles/ferrari.glb",
+      "bytes": 1681572
+    },
+    {
+      "name": "KenneyNL/Starter-Kit-Racing (models)",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-Racing/tree/main/models",
+      "license": "CC0 1.0 Universal",
+      "creator": "Kenney (KenneyNL)",
+      "localPath": "public/assets/models/kenney-racing/",
+      "fileCount": 13,
+      "files": [
+        "decoration-empty.glb",
+        "decoration-forest.glb",
+        "decoration-tents.glb",
+        "track-bump.glb",
+        "track-corner.glb",
+        "track-finish.glb",
+        "track-straight.glb",
+        "track-tents.glb",
+        "vehicle-motorcycle.glb",
+        "vehicle-truck-green.glb",
+        "vehicle-truck-purple.glb",
+        "vehicle-truck-red.glb",
+        "vehicle-truck-yellow.glb"
+      ]
+    },
+    {
+      "name": "KenneyNL/Starter-Kit-City-Builder (models)",
+      "sourceUrl": "https://github.com/KenneyNL/Starter-Kit-City-Builder/tree/main/models",
+      "license": "CC0 1.0 Universal",
+      "creator": "Kenney (KenneyNL)",
+      "localPath": "public/assets/models/kenney-city/",
+      "fileCount": 15,
+      "files": [
+        "building-garage.glb",
+        "building-small-a.glb",
+        "building-small-b.glb",
+        "building-small-c.glb",
+        "building-small-d.glb",
+        "grass-trees-tall.glb",
+        "grass-trees.glb",
+        "grass.glb",
+        "pavement-fountain.glb",
+        "pavement.glb",
+        "road-corner.glb",
+        "road-intersection.glb",
+        "road-split.glb",
+        "road-straight-lightposts.glb",
+        "road-straight.glb"
+      ]
+    },
+    {
+      "name": "shorepine/kenney (3d/car)",
+      "sourceUrl": "https://github.com/shorepine/kenney/tree/main/3d/car",
+      "license": "CC0 1.0 Universal",
+      "creator": "Kenney Car Kit (via shorepine/kenney CC0 mirror)",
+      "localPath": "public/assets/models/kenney-cars/",
+      "fileCount": 14,
+      "files": [
+        "ambulance.glb",
+        "delivery.glb",
+        "firetruck.glb",
+        "hatchback-sports.glb",
+        "police.glb",
+        "race-future.glb",
+        "race.glb",
+        "sedan-sports.glb",
+        "sedan.glb",
+        "suv-luxury.glb",
+        "suv.glb",
+        "taxi.glb",
+        "truck.glb",
+        "van.glb"
+      ]
+    },
+    {
+      "name": "pmndrs/racing-game (public/models)",
+      "sourceUrl": "https://github.com/pmndrs/racing-game/tree/main/public/models",
+      "license": "CC0 1.0 Universal",
+      "creator": "Poimandres (pmndrs/racing-game)",
+      "localPath": "public/assets/models/pmndrs-racing/",
+      "fileCount": 2,
+      "files": [
+        "chassis-draco.glb",
+        "wheel-draco.glb"
+      ]
+    },
+    {
+      "name": "kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+      "sourceUrl": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "downloadUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+      "license": "CC0 1.0 Universal",
+      "creator": "Poly Haven",
+      "localPath": "public/assets/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+      "bytes": 1435119
+    },
+    {
+      "name": "kloppenheim_02_puresky_1k.hdr",
+      "sourceUrl": "https://polyhaven.com/a/kloppenheim_02_puresky",
+      "downloadUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloppenheim_02_puresky_1k.hdr",
+      "license": "CC0 1.0 Universal",
+      "creator": "Poly Haven",
+      "localPath": "public/assets/hdri/kloppenheim_02_puresky_1k.hdr",
+      "bytes": 1393622
+    },
+    {
+      "name": "asphalt_02_diff_1k.jpg",
+      "sourceUrl": "https://polyhaven.com/a/asphalt_02",
+      "downloadUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg",
+      "license": "CC0 1.0 Universal",
+      "creator": "Poly Haven",
+      "localPath": "public/assets/textures/asphalt_02_diff_1k.jpg",
+      "bytes": 731707
+    },
+    {
+      "name": "asphalt_02_rough_1k.jpg",
+      "sourceUrl": "https://polyhaven.com/a/asphalt_02",
+      "downloadUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_rough_1k.jpg",
+      "license": "CC0 1.0 Universal",
+      "creator": "Poly Haven",
+      "localPath": "public/assets/textures/asphalt_02_rough_1k.jpg",
+      "bytes": 544032
+    }
+  ]
+}

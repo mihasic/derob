@@ -1,0 +1,10 @@
+[
+  {
+    "version": "0.1",
+    "summary": "HAVENDRIVE 0.1",
+    "gitCommit": "fc14fce",
+    "releasedAt": "2026-12-18T16:03:25.009Z",
+    "path": "releases/0.1/",
+    "serveCommand": "npx vite preview --outDir releases/0.1 --port 4173"
+  }
+]
