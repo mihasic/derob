@@ -17,8 +17,7 @@ import { HOUSE_CATALOG } from '../data/houses';
 import { getVehicleSpec } from '../data/vehicles';
 import { MAP_POIS } from '../world/WayfortMap';
 import {
-  BROOKHAVEN_HOME_PLOT_POS,
-  type BrookhavenHouseStyle,
+  BROOKHAVEN_HOUSE_CATALOG,
   type FurnitureId,
 } from '../world/BrookhavenHouseManager';
 import type { GameEngine } from '../engine/GameEngine';
@@ -374,25 +373,59 @@ export const HousesModal: React.FC<Props> = ({ engineRef }) => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
-                  {(
-                    [
-                      ['modern_villa', 'Современная вилла'],
-                      ['cozy_family', 'Уютный семейный дом'],
-                      ['agency_bunker', 'Секретный штаб'],
-                    ] as [BrookhavenHouseStyle, string][]
-                  ).map(([st, label]) => (
-                    <button
-                      key={st}
-                      onClick={() => updateBhHome({ style: st, spawned: true })}
-                      data-testid={`bh-house-style-${st}`}
-                      className={`py-2.5 rounded-xl border text-xs font-bold ${
-                        bhHome.style === st ? 'bg-purple-500/30 border-purple-400 text-white' : 'bg-slate-950/60 border-white/10 text-slate-300'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                  Выберите дом (6 бесплатных домов — меняется сразу!)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {BROOKHAVEN_HOUSE_CATALOG.map((preset) => {
+                    const selected = bhHome.style === preset.id && bhHome.spawned;
+                    return (
+                      <button
+                        key={preset.id}
+                        onClick={() =>
+                          updateBhHome({
+                            style: preset.id,
+                            wallColor: preset.wallColor,
+                            accentColor: preset.accentColor,
+                            spawned: true,
+                          })
+                        }
+                        data-testid={`bh-house-style-${preset.id}`}
+                        className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between gap-2 bg-gradient-to-br ${preset.previewBg} ${
+                          selected
+                            ? 'border-amber-300 ring-2 ring-amber-400/50 text-white shadow-lg'
+                            : 'border-white/15 hover:border-white/40 text-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-2xl leading-none">{preset.emoji}</span>
+                            <span className="font-racing font-bold text-sm leading-tight text-white">
+                              {preset.name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-white/50"
+                              style={{ background: preset.wallColor }}
+                            />
+                            <span
+                              className="w-3.5 h-3.5 rounded-full border border-white/50"
+                              style={{ background: preset.roofColor }}
+                            />
+                          </div>
+                        </div>
+                        <p className="text-[11px] text-slate-300 leading-snug">{preset.subtitle}</p>
+                        <div
+                          className={`text-[11px] font-bold uppercase tracking-wider ${
+                            selected ? 'text-emerald-300' : 'text-cyan-300'
+                          }`}
+                        >
+                          {selected ? '✓ Выбран сейчас' : 'Выбрать этот дом'}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -545,6 +578,147 @@ export const HousesModal: React.FC<Props> = ({ engineRef }) => {
               </div>
             );
           })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const CafeModal: React.FC<Props> = ({ engineRef }) => {
+  const setActiveModal = useGameStore((s) => s.setActiveModal);
+
+  const menuItems: {
+    id: 'coffee' | 'soda' | 'burger' | 'pizza' | 'donut' | 'icecream';
+    emoji: string;
+    name: string;
+    kind: 'drink' | 'food';
+    desc: string;
+    accent: string;
+  }[] = [
+    {
+      id: 'coffee',
+      emoji: '☕',
+      name: 'Ароматный кофе',
+      kind: 'drink',
+      desc: 'Тёплый эспрессо или капучино. Даёт ускорение бега!',
+      accent: 'from-amber-600/30 to-emerald-700/30 border-emerald-400/35',
+    },
+    {
+      id: 'soda',
+      emoji: '🥤',
+      name: 'Шипучая газировка',
+      kind: 'drink',
+      desc: 'Холодная кола / лимонад с трубочкой и пузырьками!',
+      accent: 'from-rose-500/30 to-sky-500/30 border-sky-400/35',
+    },
+    {
+      id: 'burger',
+      emoji: '🍔',
+      name: 'Сочный бургер',
+      kind: 'food',
+      desc: 'Свежая булочка, котлета, сыр и хрустящая зелень.',
+      accent: 'from-amber-500/30 to-orange-600/30 border-amber-400/35',
+    },
+    {
+      id: 'pizza',
+      emoji: '🍕',
+      name: 'Горячая пицца',
+      kind: 'food',
+      desc: 'Кусочек румяной пиццы с сыром и пепперони.',
+      accent: 'from-yellow-500/30 to-red-500/30 border-yellow-400/35',
+    },
+    {
+      id: 'donut',
+      emoji: '🍩',
+      name: 'Розовый пончик',
+      kind: 'food',
+      desc: 'Нежный пончик в глазури из городской пекарни.',
+      accent: 'from-pink-500/30 to-fuchsia-500/30 border-pink-400/35',
+    },
+    {
+      id: 'icecream',
+      emoji: '🍦',
+      name: 'Мороженое',
+      kind: 'food',
+      desc: 'Два шарика сливочного мороженого в хрустящем рожке.',
+      accent: 'from-cyan-400/30 to-pink-400/30 border-cyan-400/35',
+    },
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-40 pointer-events-auto bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4"
+      data-testid="cafe-modal"
+    >
+      <div className="de-glass rounded-3xl w-full max-w-3xl max-h-[86vh] flex flex-col overflow-hidden">
+        <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-amber-500 flex items-center justify-center text-xl">
+              ☕
+            </div>
+            <div>
+              <h2 className="font-racing text-xl font-bold text-white">КОФЕЙНЯ И ЕДА</h2>
+              <p className="text-xs text-slate-400">
+                Закажите кофе, газировку или вкусную еду — можно держать в руках и пить/есть!
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                engineRef.current?.teleportToCafe();
+                setActiveModal('none');
+              }}
+              data-testid="teleport-cafe-btn"
+              className="px-3.5 py-2 rounded-xl bg-emerald-500/25 border border-emerald-400/45 hover:bg-emerald-500/40 text-emerald-200 font-bold text-xs transition"
+            >
+              📍 Пойти в кафе
+            </button>
+            <button
+              onClick={() => setActiveModal('none')}
+              className="p-2 rounded-xl bg-white/10 hover:bg-rose-500/30"
+              data-testid="close-modal-btn"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 overflow-y-auto">
+          {menuItems.map((item) => (
+            <div
+              key={item.id}
+              className={`rounded-2xl p-4 border bg-gradient-to-br ${item.accent} flex flex-col justify-between gap-3`}
+            >
+              <div>
+                <div className="text-3xl leading-none mb-2">{item.emoji}</div>
+                <div className="font-racing font-bold text-base text-white">{item.name}</div>
+                <p className="text-xs text-slate-300 mt-1 leading-snug">{item.desc}</p>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <button
+                  onClick={() => {
+                    engineRef.current?.orderCafeItem(item.id, true);
+                    setActiveModal('none');
+                  }}
+                  data-testid={`cafe-consume-${item.id}`}
+                  className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition"
+                >
+                  {item.kind === 'drink' ? 'Выпить сейчас' : 'Съесть сейчас'}
+                </button>
+                <button
+                  onClick={() => {
+                    engineRef.current?.orderCafeItem(item.id, false);
+                    setActiveModal('none');
+                  }}
+                  data-testid={`cafe-hold-${item.id}`}
+                  className="w-full py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs transition"
+                >
+                  Взять в руки
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>

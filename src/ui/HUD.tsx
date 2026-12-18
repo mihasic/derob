@@ -2,11 +2,13 @@ import React, { useEffect, useState } from 'react';
 import {
   Award,
   Car,
+  Coffee,
   Euro,
   Flag,
   Gift,
   Home,
   MapPin,
+  ParkingSquareOff,
   Radar,
   Settings,
   Shield,
@@ -27,7 +29,7 @@ import { isTouchDeviceDetected, TouchControls } from './TouchControls';
 import { DealershipModal } from './DealershipModal';
 import { GarageModal } from './GarageModal';
 import { LiveRaceHUD, RacesModal } from './RacesModal';
-import { HousesModal, JobsModal, MapModal, QuestsModal, SettingsModal } from './HubModals';
+import { CafeModal, HousesModal, JobsModal, MapModal, QuestsModal, SettingsModal } from './HubModals';
 import { BrookhavenModal } from './BrookhavenModal';
 import { BACKPACK_TOOLS } from '../data/brookhaven';
 
@@ -88,6 +90,7 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
     { id: 'races', label: 'Гонки', icon: Flag, color: 'text-yellow-400' },
     { id: 'map', label: 'Карта', icon: MapPin, color: 'text-cyan-400' },
     { id: 'houses', label: 'Дома', icon: Home, color: 'text-purple-400' },
+    { id: 'cafe', label: 'Кафе', icon: Coffee, color: 'text-amber-300' },
     { id: 'quests', label: 'Задания', icon: Gift, badge: hasClaimableRewards, color: 'text-rose-400' },
     { id: 'jobs', label: 'Роли', icon: Shield, color: 'text-indigo-400' },
     { id: 'settings', label: 'Настройки', icon: Settings, color: 'text-slate-300' },
@@ -143,6 +146,16 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
               >
                 <Home className="w-4 h-4 text-purple-400" />
                 <span className="hidden sm:inline">Домой</span>
+              </button>
+
+              <button
+                onClick={() => setActiveModal('houses')}
+                data-testid="quick-choose-house-btn"
+                title="Выбрать стиль дома и мебель"
+                className="de-glass rounded-2xl px-3 py-2 flex items-center gap-1.5 text-xs font-bold text-amber-200 hover:text-white border-amber-400/45 hover:bg-amber-500/20 transition"
+              >
+                <span>🏡</span>
+                <span className="hidden md:inline">Выбрать дом</span>
               </button>
 
               <button
@@ -206,6 +219,40 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
                 <div className="text-emerald-300 font-bold">
                   Добыча: €{telemetry.outlawPayloadCash.toLocaleString()} → Отвезите на склад в порту!
                 </div>
+              </div>
+            )}
+
+            {/* Companion Cats Pill Strip (tell any cat to stop following you!) */}
+            {telemetry.followingCats.length > 0 && (
+              <div
+                className="pointer-events-auto flex flex-wrap items-center gap-1.5 max-w-[420px]"
+                data-testid="following-cats-bar"
+              >
+                {telemetry.followingCats.map((cat) => (
+                  <div
+                    key={cat.id}
+                    className="de-glass-light rounded-xl pl-2.5 pr-1.5 py-1 text-[11px] font-bold text-pink-200 border border-pink-400/40 flex items-center gap-1.5"
+                  >
+                    <span>🐱 {cat.name}</span>
+                    <button
+                      onClick={() => engineRef.current?.dismissCat(cat.id)}
+                      data-testid={`unfollow-cat-${cat.id}`}
+                      title={`Сказать котику «${cat.name}» не ходить за вами`}
+                      className="px-1.5 py-0.5 rounded-lg bg-rose-500/25 hover:bg-rose-500/45 text-rose-100 text-[10px] font-bold transition"
+                    >
+                      Не ходи ×
+                    </button>
+                  </div>
+                ))}
+                {telemetry.followingCats.length > 1 && (
+                  <button
+                    onClick={() => engineRef.current?.dismissAllCats()}
+                    data-testid="unfollow-all-cats-btn"
+                    className="de-glass-light rounded-xl px-2.5 py-1 text-[10px] font-bold text-slate-300 hover:text-white border border-white/15 hover:bg-rose-500/30 transition"
+                  >
+                    Отпустить всех
+                  </button>
+                )}
               </div>
             )}
 
@@ -278,13 +325,35 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
           {!touchActive && (
             <div className="fixed bottom-4 left-4 pointer-events-auto flex flex-col gap-2 items-start">
               {!telemetry.isInVehicle && (
-                <button
-                  onClick={() => engineRef.current?.enterActiveVehicle()}
-                  data-testid="quick-drive-btn"
-                  className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 hover:brightness-110 text-slate-950 font-racing font-bold text-sm shadow-lg flex items-center gap-2 transition"
-                >
-                  <Car className="w-4 h-4" /> Сесть за руль [F]
-                </button>
+                <div className="flex items-center gap-2">
+                  {telemetry.hasActiveVehicle ? (
+                    <>
+                      <button
+                        onClick={() => engineRef.current?.enterActiveVehicle()}
+                        data-testid="quick-drive-btn"
+                        className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-blue-500 hover:brightness-110 text-slate-950 font-racing font-bold text-sm shadow-lg flex items-center gap-2 transition"
+                      >
+                        <Car className="w-4 h-4" /> Сесть за руль [F]
+                      </button>
+                      <button
+                        onClick={() => engineRef.current?.despawnActiveVehicle()}
+                        data-testid="despawn-car-btn"
+                        title="Убрать машину в гараж"
+                        className="px-3.5 py-2.5 rounded-2xl de-glass border-rose-400/45 hover:bg-rose-500/25 text-rose-200 hover:text-white font-bold text-xs shadow-lg flex items-center gap-1.5 transition"
+                      >
+                        <ParkingSquareOff className="w-4 h-4" /> Убрать машину
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      onClick={() => setActiveModal('garage')}
+                      data-testid="open-garage-car-btn"
+                      className="px-4 py-2.5 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-500 hover:brightness-110 text-slate-950 font-racing font-bold text-sm shadow-lg flex items-center gap-2 transition"
+                    >
+                      <Car className="w-4 h-4" /> Выбрать машину
+                    </button>
+                  )}
+                </div>
               )}
               <div className="de-glass-light rounded-xl px-3 py-1.5 text-[11px] text-slate-300 hidden sm:flex items-center gap-2.5">
                 <span><b>WASD</b> {telemetry.isInVehicle ? 'Езда' : 'Ходьба'}</span>
@@ -366,15 +435,26 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
             </div>
           )}
 
-          {/* BOTTOM-CENTER: Proximity Interactive Prompt */}
-          {telemetry.nearPrompt && (
-            <div className="fixed bottom-8 left-1/2 -translate-x-1/2 pointer-events-auto">
-              <button
-                onClick={() => engineRef.current?.input.emit('interactZone')}
-                className="de-glass rounded-2xl px-5 py-2.5 border-cyan-400/60 text-sm font-bold text-white shadow-[0_0_24px_rgba(0,210,255,0.3)] hover:scale-105 transition"
-              >
-                {telemetry.nearPrompt}
-              </button>
+          {/* BOTTOM-CENTER: Proximity Interactive Prompt (+ direct "Не ходи" button when standing by a following cat!) */}
+          {(telemetry.nearPrompt || telemetry.nearFollowingCat) && (
+            <div className="fixed bottom-8 left-1/2 -translate-x-1/2 pointer-events-auto flex items-center gap-2">
+              {telemetry.nearPrompt && (
+                <button
+                  onClick={() => engineRef.current?.input.emit('interactZone')}
+                  className="de-glass rounded-2xl px-5 py-2.5 border-cyan-400/60 text-sm font-bold text-white shadow-[0_0_24px_rgba(0,210,255,0.3)] hover:scale-105 transition"
+                >
+                  {telemetry.nearPrompt}
+                </button>
+              )}
+              {telemetry.nearFollowingCat && (
+                <button
+                  onClick={() => engineRef.current?.dismissCat(telemetry.nearFollowingCat!.id)}
+                  data-testid="dismiss-near-cat-btn"
+                  className="de-glass rounded-2xl px-4 py-2.5 border-rose-400/60 bg-rose-500/20 hover:bg-rose-500/35 text-sm font-bold text-rose-100 shadow-lg transition"
+                >
+                  🐾 Сказать «не ходи» ({telemetry.nearFollowingCat.name})
+                </button>
+              )}
             </div>
           )}
 
@@ -417,6 +497,7 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
       {activeModal === 'quests' && <QuestsModal />}
       {activeModal === 'jobs' && <JobsModal engineRef={engineRef} />}
       {activeModal === 'houses' && <HousesModal engineRef={engineRef} />}
+      {activeModal === 'cafe' && <CafeModal engineRef={engineRef} />}
       {activeModal === 'brookhaven_rp' && <BrookhavenModal engineRef={engineRef} />}
       {activeModal === 'settings' && <SettingsModal />}
     </div>

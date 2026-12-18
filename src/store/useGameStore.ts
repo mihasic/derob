@@ -118,6 +118,19 @@ function createInitialQuests(): QuestItem[] {
   ];
 }
 
+function createStarterBicycle(): OwnedVehicle {
+  const bikeSpec = getVehicleSpec('amsterdam-city-bike');
+  return {
+    id: 'veh-starter-bike-1',
+    specId: bikeSpec.id,
+    purchasedAt: Date.now(),
+    milesDriven: 0,
+    isFavorite: false,
+    upgrades: { ...DEFAULT_UPGRADES },
+    customization: createDefaultCustomization(bikeSpec),
+  };
+}
+
 function createStarterVehicle(): OwnedVehicle {
   const starterSpec = VEHICLE_CATALOG[0];
   return {
@@ -239,7 +252,7 @@ export const useGameStore = create<GameStoreState>()(
       racesWon: 0,
       mobileCustomizationUnlocked: false,
 
-      ownedVehicles: [createStarterVehicle()],
+      ownedVehicles: [createStarterVehicle(), createStarterBicycle()],
       activeVehicleId: 'veh-starter-1',
 
       ownedHouses: [],
@@ -630,7 +643,7 @@ export const useGameStore = create<GameStoreState>()(
           racesCompleted: 0,
           racesWon: 0,
           mobileCustomizationUnlocked: false,
-          ownedVehicles: [starter],
+          ownedVehicles: [starter, createStarterBicycle()],
           activeVehicleId: starter.id,
           ownedHouses: [],
           homeHouseId: null,

@@ -3,8 +3,10 @@ import {
   Car,
   Flame,
   Gauge,
+  Home,
   Lock,
   Paintbrush,
+  ParkingSquareOff,
   Sliders,
   Sparkles,
   Star,
@@ -79,6 +81,18 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
               </div>
             </div>
             <div className="flex items-center gap-2">
+              {telemetry.hasActiveVehicle && (
+                <button
+                  onClick={() => {
+                    engineRef.current?.despawnActiveVehicle();
+                    setActiveModal('none');
+                  }}
+                  data-testid="garage-despawn-btn"
+                  className="px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/45 hover:bg-rose-500/35 text-rose-200 text-xs font-bold flex items-center gap-1.5 transition"
+                >
+                  <ParkingSquareOff className="w-3.5 h-3.5" /> Убрать машину
+                </button>
+              )}
               {!mobileUnlocked && (
                 <button
                   onClick={() => unlockMobile()}
@@ -102,13 +116,16 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
               const spec = getVehicleSpec(ov.specId);
               const stats = computeEffectiveStats(spec, ov.upgrades);
               const isSelected = ov.id === activeVehicleId;
+              const isSpawnedNow = telemetry.hasActiveVehicle && telemetry.activeOwnedVehicleId === ov.id;
               return (
                 <div
                   key={ov.id}
                   className={`rounded-2xl p-4 border transition flex flex-col justify-between gap-3 ${
-                    isSelected
-                      ? 'bg-cyan-500/15 border-cyan-400/70'
-                      : 'bg-slate-900/75 border-white/10 hover:border-white/25'
+                    isSpawnedNow
+                      ? 'bg-emerald-500/15 border-emerald-400/75'
+                      : isSelected
+                        ? 'bg-cyan-500/15 border-cyan-400/70'
+                        : 'bg-slate-900/75 border-white/10 hover:border-white/25'
                   }`}
                 >
                   <div>
@@ -119,6 +136,11 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                           style={{ background: ov.customization.primaryColor }}
                         />
                         <span className="text-[11px] font-bold uppercase text-cyan-300">{spec.category}</span>
+                        {isSpawnedNow && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 text-[10px] font-bold">
+                            На улице
+                          </span>
+                        )}
                       </div>
                       <button
                         onClick={() => toggleFavorite(ov.id)}
@@ -152,15 +174,27 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                     <button
                       onClick={() => {
                         setActiveVehicle(ov.id);
-                        engineRef.current?.spawnOwnedVehicle(ov, undefined, undefined, false);
-                        setActiveModal('customize');
+                        engineRef.current?.parkOwnedVehicleAtHome(ov);
+                        setActiveModal('none');
                       }}
-                      data-testid={`customize-vehicle-${spec.id}`}
-                      className="py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center justify-center gap-1 transition"
+                      data-testid={`park-home-${spec.id}`}
+                      className="py-2 rounded-xl bg-purple-500/25 border border-purple-400/45 hover:bg-purple-500/40 text-purple-100 font-bold text-xs flex items-center justify-center gap-1 transition"
                     >
-                      <Wrench className="w-3.5 h-3.5" /> Тюнинг
+                      <Home className="w-3.5 h-3.5" /> У дома
                     </button>
                   </div>
+
+                  <button
+                    onClick={() => {
+                      setActiveVehicle(ov.id);
+                      engineRef.current?.spawnOwnedVehicle(ov, undefined, undefined, false);
+                      setActiveModal('customize');
+                    }}
+                    data-testid={`customize-vehicle-${spec.id}`}
+                    className="w-full py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center justify-center gap-1 transition"
+                  >
+                    <Wrench className="w-3.5 h-3.5" /> Тюнинг
+                  </button>
 
                   {ownedVehicles.length > 1 && spec.price > 0 && (
                     <button

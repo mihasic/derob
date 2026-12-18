@@ -465,13 +465,71 @@ export class BrookhavenTown {
       1,
     );
 
-    // Espresso Counter
+    // Espresso Counter + Pastry Display Case + Espresso Machine + Cold Soda Fridge!
     const bar = new THREE.Mesh(
       new THREE.BoxGeometry(11, 1.25, 1.6),
       new THREE.MeshStandardMaterial({ color: 0x064e3b, roughness: 0.45 }),
     );
     bar.position.set(0, 0.72, -3);
-    g.add(bar);
+    const barTop = new THREE.Mesh(
+      new THREE.BoxGeometry(11.2, 0.12, 1.8),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 }),
+    );
+    barTop.position.set(0, 1.38, -3);
+    // Espresso machine
+    const espresso = new THREE.Mesh(
+      new THREE.BoxGeometry(1.4, 0.9, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.2 }),
+    );
+    espresso.position.set(-2.4, 1.88, -3.1);
+    // Glass pastry display with colorful donuts & cakes
+    const pastryGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(3.0, 0.85, 1.0),
+      new THREE.MeshPhysicalMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.42, roughness: 0.1 }),
+    );
+    pastryGlass.position.set(2.2, 1.85, -3.0);
+    for (let pi = 0; pi < 4; pi++) {
+      const treat = new THREE.Mesh(
+        new THREE.TorusGeometry(0.18, 0.08, 8, 12),
+        new THREE.MeshStandardMaterial({ color: [0xf472b6, 0xfacc15, 0x92400e, 0x34d399][pi], roughness: 0.5 }),
+      );
+      treat.rotation.x = Math.PI / 2;
+      treat.position.set(1.15 + pi * 0.7, 1.56, -3.0);
+      g.add(treat);
+    }
+    // Cold Soda Drinks Fridge behind counter
+    const fridge = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 3.4, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35 }),
+    );
+    fridge.position.set(6.8, 1.8, -6.2);
+    const fridgeGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(1.8, 2.6, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.45 }),
+    );
+    fridgeGlow.position.set(6.8, 1.9, -5.56);
+    g.add(bar, barTop, espresso, pastryGlass, fridge, fridgeGlow);
+
+    // Cozy Indoor Café Tables & Chairs!
+    const cafeWood = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.6 });
+    const cafeSeat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.7 });
+    for (const [tx, tz] of [
+      [-5.8, 2.2],
+      [5.8, 2.2],
+      [-5.8, 5.2],
+      [5.8, 5.2],
+    ]) {
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.1, 14), cafeWood);
+      top.position.set(tx, 1.0, tz);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.14, 0.95, 10), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+      leg.position.set(tx, 0.5, tz);
+      g.add(top, leg);
+      for (const sx of [-1.25, 1.25]) {
+        const chair = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.65, 0.65), cafeSeat);
+        chair.position.set(tx + sx, 0.42, tz);
+        g.add(chair);
+      }
+    }
 
     // Outdoor Patio Tables & Umbrellas!
     const umbColors = [0x10b981, 0xf97316, 0x0ea5e9];
@@ -484,15 +542,17 @@ export class BrookhavenTown {
         new THREE.MeshStandardMaterial({ color: umbColors[i], roughness: 0.6 }),
       );
       canopy.position.set(tx, 2.9, 11.5);
-      g.add(pole, canopy);
+      const patioTop = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.1, 14), cafeWood);
+      patioTop.position.set(tx, 0.98, 11.5);
+      g.add(pole, canopy, patioTop);
     }
 
     this.spots.push({
       id: 'spot-cafe-coffee',
       kind: 'cafe_coffee',
-      label: '[E] Заказать эспрессо и вафли (+ускорение!)',
+      label: '[E] Меню кафе: кофе, газировка и еда!',
       pos: { x: cx, y: 0.5, z: cz - 1 },
-      radius: 6.5,
+      radius: 7.5,
     });
   }
 

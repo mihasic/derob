@@ -33,6 +33,7 @@ export function isTouchDeviceDetected(): boolean {
 export const TouchControls: React.FC<Props> = ({ engineRef }) => {
   const touchSetting = useGameStore((s) => s.settings.touchControls);
   const activeModal = useGameStore((s) => s.activeModal);
+  const setActiveModal = useGameStore((s) => s.setActiveModal);
   const raceResult = useGameStore((s) => s.raceResult);
 
   const [inVehicle, setInVehicle] = useState(telemetry.isInVehicle);
@@ -349,11 +350,17 @@ export const TouchControls: React.FC<Props> = ({ engineRef }) => {
         </button>
 
         <button
-          onClick={() => engineRef.current?.enterActiveVehicle()}
+          onClick={() => {
+            if (telemetry.hasActiveVehicle) {
+              engineRef.current?.enterActiveVehicle();
+            } else {
+              setActiveModal('garage');
+            }
+          }}
           className="w-24 h-24 rounded-3xl bg-gradient-to-br from-cyan-400 to-blue-600 text-slate-950 border-2 border-white/50 shadow-xl flex flex-col items-center justify-center gap-1 font-racing font-bold text-xs touch-none active:scale-95 transition"
         >
           <Car className="w-7 h-7" />
-          ЗА РУЛЬ
+          {telemetry.hasActiveVehicle ? 'ЗА РУЛЬ' : 'ГАРАЖ'}
         </button>
       </div>
     </div>

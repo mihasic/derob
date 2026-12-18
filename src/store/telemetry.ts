@@ -5,6 +5,8 @@ export interface LiveTelemetry {
   playerPos: Vec3Tuple;
   playerHeading: number;
   isInVehicle: boolean;
+  hasActiveVehicle: boolean;
+  activeOwnedVehicleId: string | null;
   vehiclePos: Vec3Tuple;
   vehicleHeading: number;
   activeVehicleSpecId: string | null;
@@ -44,6 +46,8 @@ export interface LiveTelemetry {
 
   // World Context
   nearPrompt: string | null;
+  nearFollowingCat: { id: string; name: string } | null;
+  followingCats: { id: string; name: string }[];
   inGarageBay: boolean;
   timeOfDayHours: number;  // 0..24
   fps: number;
@@ -75,6 +79,8 @@ export const telemetry: LiveTelemetry = {
   playerPos: { x: 0, y: 0.5, z: 32 },
   playerHeading: 0,
   isInVehicle: false,
+  hasActiveVehicle: false,
+  activeOwnedVehicleId: null,
   vehiclePos: { x: 10, y: 0.5, z: 24 },
   vehicleHeading: Math.PI / 2,
   activeVehicleSpecId: null,
@@ -105,6 +111,8 @@ export const telemetry: LiveTelemetry = {
   actionBanner: null,
 
   nearPrompt: null,
+  nearFollowingCat: null,
+  followingCats: [],
   inGarageBay: false,
   timeOfDayHours: 11.5,
   fps: 60,

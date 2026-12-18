@@ -7,6 +7,7 @@ export interface BrookhavenNPC {
   role: string;
   quote: string;
   group: THREE.Group;
+  nameplate: THREE.Sprite;
   leftArm: THREE.Mesh;
   rightArm: THREE.Mesh;
   leftLeg: THREE.Mesh;
@@ -57,7 +58,7 @@ export class NPCManager {
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: true, depthWrite: false });
     const sp = new THREE.Sprite(mat);
     sp.scale.set(2.4, 0.7, 1);
     sp.position.y = 2.45;
@@ -246,6 +247,7 @@ export class NPCManager {
         role: d.role,
         quote: d.quote,
         group: m.g,
+        nameplate: plate,
         leftArm: m.leftArm,
         rightArm: m.rightArm,
         leftLeg: m.leftLeg,
@@ -272,7 +274,7 @@ export class NPCManager {
     return best;
   }
 
-  update(dt: number, timeSec: number) {
+  update(dt: number, timeSec: number, focusPos?: Vec3Tuple) {
     for (const n of this.npcs) {
       n.phase += dt * n.speed;
       const nx = n.homePos.x + Math.cos(n.phase) * n.patrolRadius;
@@ -281,6 +283,9 @@ export class NPCManager {
       const dz = nz - n.pos.z;
       n.pos.set(nx, n.homePos.y, nz);
       n.group.position.copy(n.pos);
+      if (focusPos) {
+        n.nameplate.visible = Math.hypot(nx - focusPos.x, nz - focusPos.z) < 42;
+      }
       if (Math.hypot(dx, dz) > 0.001) {
         n.group.rotation.y = Math.atan2(dx, dz);
       }

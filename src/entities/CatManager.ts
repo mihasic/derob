@@ -16,6 +16,7 @@ export interface StreetCat {
   pauseTimer: number;
   hopTimer: number;
   followingPlayer: boolean;
+  ridingInVehicle: boolean;
   phase: number;
 }
 
@@ -177,51 +178,233 @@ export class CatManager {
         pauseTimer: (idx % 4) * 0.6,
         hopTimer: 0,
         followingPlayer: false,
+        ridingInVehicle: false,
         phase: idx * 1.3,
       });
     });
   }
 
-  getNearestCat(pos: THREE.Vector3, maxDist = 4.2): StreetCat | null {
-    let best: StreetCat | null = null;
-    let bestD = maxDist;
+  getNearestCat(pos: THREE.Vector3, maxDist = 4.2, preferUnfollowed = true): StreetCat | null {
+    let bestNew: StreetCat | null = null;
+    let bestNewD = maxDist;
+    let bestAny: StreetCat | null = null;
+    let bestAnyD = maxDist;
     for (const c of this.cats) {
       const d = Math.hypot(c.pos.x - pos.x, c.pos.z - pos.z);
-      if (d < bestD && Math.abs(c.pos.y - pos.y) < 3.0) {
-        bestD = d;
-        best = c;
+      if (d < maxDist && Math.abs(c.pos.y - pos.y) < 3.0) {
+        if (!c.followingPlayer && d < bestNewD) {
+          bestNewD = d;
+          bestNew = c;
+        }
+        if (d < bestAnyD) {
+          bestAnyD = d;
+          bestAny = c;
+        }
       }
     }
-    return best;
+    return preferUnfollowed && bestNew ? bestNew : bestAny;
   }
 
-  petCat(catId: string): StreetCat | null {
+  getFollowingCats(): StreetCat[] {
+    return this.cats.filter((c) => c.followingPlayer);
+  }
+
+  getFollowingCat(): StreetCat | null {
+    return this.cats.find((c) => c.followingPlayer) ?? null;
+  }
+
+  petCat(catId: string): { cat: StreetCat; newlyFollowing: boolean; totalFollowing: number } | null {
     const cat = this.cats.find((c) => c.id === catId);
     if (!cat) return null;
-    // Only 1 cat follows at a time so the player can adopt a buddy & bring them home!
-    for (const c of this.cats) {
-      c.followingPlayer = c.id === catId;
-    }
+    const newlyFollowing = !cat.followingPlayer;
+    // Petting another cat ADDS it to your companion squad so 2+ cats happily walk & ride together!
+    cat.followingPlayer = true;
     cat.hopTimer = 0.65;
     cat.pauseTimer = 0;
+    return { cat, newlyFollowing, totalFollowing: this.getFollowingCats().length };
+  }
+
+  /**
+   * Tells a specific cat to stop following the player (and safely hops it off the car if riding).
+   */
+  unfollowCat(catId: string, dropPos?: Vec3Tuple): StreetCat | null {
+    const cat = this.cats.find((c) => c.id === catId);
+    if (!cat || !cat.followingPlayer) return null;
+    if (cat.ridingInVehicle) {
+      const worldPos = new THREE.Vector3();
+      cat.group.getWorldPosition(worldPos);
+      this.root.add(cat.group);
+      cat.ridingInVehicle = false;
+      cat.pos.set(
+        dropPos ? dropPos.x : worldPos.x + 1.8,
+        Math.max(0.04, dropPos ? dropPos.y : 0.04),
+        dropPos ? dropPos.z : worldPos.z,
+      );
+      cat.group.position.copy(cat.pos);
+    }
+    cat.followingPlayer = false;
+    cat.pauseTimer = 1.6;
+    cat.hopTimer = 0.25;
     return cat;
   }
 
-  update(dt: number, timeSec: number, playerPos: Vec3Tuple, isInVehicle: boolean) {
+  /**
+   * Tells all currently following cats to stop following the player.
+   */
+  unfollowAllCats(dropPos?: Vec3Tuple): number {
+    const list = this.getFollowingCats();
+    list.forEach((c, idx) => {
+      const offsetDrop = dropPos
+        ? { x: dropPos.x + (idx % 2 === 0 ? -1.4 : 1.4), y: dropPos.y, z: dropPos.z + Math.floor(idx / 2) * 1.1 }
+        : undefined;
+      this.unfollowCat(c.id, offsetDrop);
+    });
+    return list.length;
+  }
+
+  private getVehicleSlotOffset(idx: number, total: number): [number, number] {
+    if (total <= 1) return [0, 0];
+    if (total === 2) return [idx === 0 ? -0.34 : 0.34, 0];
+    const row = Math.floor(idx / 2);
+    const isLastOdd = total % 2 === 1 && idx === total - 1;
+    const x = isLastOdd ? 0 : idx % 2 === 0 ? -0.34 : 0.34;
+    const z = 0.24 - row * 0.58;
+    return [x, z];
+  }
+
+  /**
+   * Seats ALL following companion cats side-by-side on the active vehicle's roof/passenger mount
+   * so none of them leave or get left behind when you get in a car!
+   */
+  attachFollowingCatToVehicle(anchor: THREE.Object3D): StreetCat[] {
+    const following = this.getFollowingCats();
+    following.forEach((cat, idx) => {
+      const [sx, sz] = this.getVehicleSlotOffset(idx, following.length);
+      anchor.add(cat.group);
+      cat.group.position.set(sx, 0, sz);
+      cat.group.rotation.set(0, 0, 0);
+      cat.ridingInVehicle = true;
+      cat.hopTimer = 0.42;
+      cat.pauseTimer = 0;
+    });
+    return following;
+  }
+
+  /**
+   * Hops all riding companion cats safely back onto the ground spread out beside the player when exiting a vehicle.
+   */
+  detachFollowingCatFromVehicle(exitPos?: THREE.Vector3, heading = 0): StreetCat[] {
+    const riding = this.cats.filter((c) => c.ridingInVehicle);
+    const rightX = Math.cos(heading);
+    const rightZ = -Math.sin(heading);
+    const fwdX = Math.sin(heading);
+    const fwdZ = Math.cos(heading);
+    riding.forEach((cat, idx) => {
+      const worldPos = new THREE.Vector3();
+      cat.group.getWorldPosition(worldPos);
+      this.root.add(cat.group);
+      cat.ridingInVehicle = false;
+      if (exitPos) {
+        const lateral = riding.length === 1 ? 0 : (idx - (riding.length - 1) / 2) * 1.15;
+        const back = Math.floor(idx / 3) * 0.9;
+        cat.pos.set(
+          exitPos.x + rightX * lateral - fwdX * back,
+          Math.max(0.04, exitPos.y),
+          exitPos.z + rightZ * lateral - fwdZ * back,
+        );
+      } else {
+        cat.pos.set(worldPos.x, Math.max(0.04, worldPos.y), worldPos.z);
+      }
+      cat.heading = heading;
+      cat.group.position.copy(cat.pos);
+      cat.group.rotation.set(0, cat.heading, 0);
+      cat.hopTimer = 0.38;
+    });
+    return riding;
+  }
+
+  /**
+   * Keeps all companion cats neatly spread beside the player after teleports (e.g. "Домой" button or Map teleport).
+   */
+  teleportFollowingCatNear(pos: Vec3Tuple, heading: number) {
+    const following = this.getFollowingCats().filter((c) => !c.ridingInVehicle);
+    const rightX = Math.cos(heading);
+    const rightZ = -Math.sin(heading);
+    const fwdX = Math.sin(heading);
+    const fwdZ = Math.cos(heading);
+    following.forEach((cat, idx) => {
+      const side = (idx % 2 === 0 ? 1 : -1) * (1.35 + Math.floor(idx / 2) * 0.85);
+      const back = 1.1 + Math.floor(idx / 2) * 0.8;
+      cat.pos.set(
+        pos.x + rightX * side - fwdX * back,
+        Math.max(0.04, pos.y),
+        pos.z + rightZ * side - fwdZ * back,
+      );
+      cat.heading = heading;
+      cat.group.position.copy(cat.pos);
+      cat.group.rotation.set(0, cat.heading, 0);
+    });
+  }
+
+  update(dt: number, timeSec: number, playerPos: Vec3Tuple, isInVehicle: boolean, playerHeading = 0) {
+    const worldTmp = new THREE.Vector3();
+    const ridingCats = this.cats.filter((c) => c.followingPlayer && c.ridingInVehicle);
+    const walkingFollowers = this.cats.filter((c) => c.followingPlayer && !c.ridingInVehicle);
+    const rightX = Math.cos(playerHeading);
+    const rightZ = -Math.sin(playerHeading);
+    const fwdX = Math.sin(playerHeading);
+    const fwdZ = Math.cos(playerHeading);
+
     for (const c of this.cats) {
+      // Companion cats riding along together with the player on the car!
+      if (c.followingPlayer && c.ridingInVehicle) {
+        const rIdx = ridingCats.indexOf(c);
+        const [sx, sz] = this.getVehicleSlotOffset(rIdx, ridingCats.length);
+        let hopY = 0;
+        if (c.hopTimer > 0) {
+          c.hopTimer = Math.max(0, c.hopTimer - dt);
+          hopY = Math.abs(Math.sin(c.hopTimer * Math.PI * 3)) * 0.28;
+        }
+        c.group.position.set(sx, hopY, sz);
+        c.group.rotation.set(0, 0, 0);
+        c.group.getWorldPosition(worldTmp);
+        c.pos.copy(worldTmp);
+
+        // Relaxed perched riding pose: tucked paws, happy wagging tail & curious head look!
+        c.legs[0].rotation.x = 0.15;
+        c.legs[1].rotation.x = 0.15;
+        c.legs[2].rotation.x = -0.15;
+        c.legs[3].rotation.x = -0.15;
+        c.tailPivot.rotation.z = Math.sin(timeSec * 6.5 + c.phase) * 0.42;
+        c.headGroup.rotation.y = Math.sin(timeSec * 2.1 + c.phase) * 0.3;
+        continue;
+      }
+
       let moving = false;
       let targetX = c.pos.x;
       let targetZ = c.pos.z;
       let targetY = 0.04;
 
-      if (c.followingPlayer && !isInVehicle) {
+      if (c.followingPlayer) {
+        const fIdx = walkingFollowers.indexOf(c);
+        const total = walkingFollowers.length;
+        // Spread multiple following cats into a cute side-by-side arc behind the player so they walk together!
+        const spread = total <= 1 ? 0 : (fIdx - (total - 1) / 2) * 1.15;
+        const backDist = (isInVehicle ? 3.2 : 1.95) + Math.floor(fIdx / 3) * 0.95;
+        const slotX = playerPos.x + rightX * spread - fwdX * backDist;
+        const slotZ = playerPos.z + rightZ * spread - fwdZ * backDist;
+        const distSlot = Math.hypot(slotX - c.pos.x, slotZ - c.pos.z);
         const distPlayer = Math.hypot(playerPos.x - c.pos.x, playerPos.z - c.pos.z);
-        if (distPlayer > 40) {
-          // Too far away — resume strolling neighborhood
-          c.followingPlayer = false;
-        } else if (distPlayer > 2.4) {
-          targetX = playerPos.x;
-          targetZ = playerPos.z;
+
+        if (distPlayer > 28) {
+          // Catch up into formation beside the player instead of abandoning them!
+          c.pos.set(slotX, Math.max(0.04, playerPos.y), slotZ);
+          targetX = c.pos.x;
+          targetZ = c.pos.z;
+          targetY = Math.max(0.04, playerPos.y);
+        } else if (distSlot > 0.75) {
+          targetX = slotX;
+          targetZ = slotZ;
           targetY = Math.max(0.04, playerPos.y);
           moving = true;
         } else {

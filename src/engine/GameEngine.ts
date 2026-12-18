@@ -17,7 +17,12 @@ import { NPCManager } from '../entities/NPCManager';
 import { CatManager } from '../entities/CatManager';
 import { WayfortMap } from '../world/WayfortMap';
 import { BrookhavenTown } from '../world/BrookhavenTown';
-import { BROOKHAVEN_HOME_PLOT_POS, BrookhavenHouseManager } from '../world/BrookhavenHouseManager';
+import {
+  BROOKHAVEN_HOME_PARKING_HEADING,
+  BROOKHAVEN_HOME_PARKING_POS,
+  BROOKHAVEN_HOME_PLOT_POS,
+  BrookhavenHouseManager,
+} from '../world/BrookhavenHouseManager';
 import { RaceManager } from '../gameplay/RaceManager';
 import { SoundEngine } from '../audio/SoundEngine';
 import { ParticleSystem } from '../effects/ParticleSystem';
@@ -98,6 +103,7 @@ export class GameEngine {
   private particleEmitTimer = 0;
   private playtimeAccumulator = 0;
   private coffeeBoostUntil = 0;
+  private bikePedalPhase = 0;
   private lastAvatarSyncKey = '';
 
   // Test drive state
@@ -287,7 +293,7 @@ export class GameEngine {
         pos = { x: 740, y: 0.5, z: 920 };
         heading = 0;
       } else if (spec.category === 'Aircraft') {
-        pos = { x: 0, y: 0.6, z: 1210 };
+        pos = { x: 0, y: 0.75, z: 1240 };
         heading = Math.PI / 2;
       }
     }
@@ -302,6 +308,8 @@ export class GameEngine {
 
     this.lightState.doorsOpen = false;
     this.lightState.siren = false;
+    telemetry.hasActiveVehicle = true;
+    telemetry.activeOwnedVehicleId = owned.id;
     telemetry.activeVehicleSpecId = spec.id;
 
     if (autoEnter) {
@@ -309,6 +317,45 @@ export class GameEngine {
     } else if (this.isInVehicle) {
       this.seatAvatarInVehicle();
     }
+  }
+
+  /**
+   * Completely puts away / despawns the active vehicle into the Garage so ONLY the player's
+   * next chosen vehicle will be active in the world (and removes it from beside the house too!).
+   */
+  despawnActiveVehicle(silent = false) {
+    if (this.raceManager.activeRace) {
+      useGameStore.getState().pushToast('Сначала завершите или покиньте гонку!', 'warn');
+      return;
+    }
+    if (this.isInVehicle) {
+      this.exitActiveVehicle();
+    }
+    this.endTestDrive(false);
+    this.restoreBorrowedParkedCar();
+    this.destroyActiveVehicle();
+    this.activeOwnedId = null;
+    telemetry.hasActiveVehicle = false;
+    telemetry.activeOwnedVehicleId = null;
+    telemetry.activeVehicleSpecId = null;
+    telemetry.isUpsideDown = false;
+    telemetry.speedMph = 0;
+    telemetry.speedKmh = 0;
+    if (!silent) {
+      useGameStore.getState().pushToast('🚗 Машина убрана в гараж! Выберите авто в «Гараже».', 'info');
+    }
+  }
+
+  /**
+   * Spawns ONLY the chosen owned vehicle parked neatly on the driveway right next to the house!
+   */
+  parkOwnedVehicleAtHome(owned: OwnedVehicle) {
+    if (this.isInVehicle) {
+      this.exitActiveVehicle();
+    }
+    this.spawnOwnedVehicle(owned, BROOKHAVEN_HOME_PARKING_POS, BROOKHAVEN_HOME_PARKING_HEADING, false);
+    const spec = getVehicleSpec(owned.specId);
+    useGameStore.getState().pushToast(`🏠 ${spec.name} теперь стоит рядом с вашим домом!`, 'info');
   }
 
   startTestDrive(specId: string) {
@@ -322,12 +369,14 @@ export class GameEngine {
       spec.category === 'Boat'
         ? { x: 740, y: 0.5, z: 920 }
         : spec.category === 'Aircraft'
-          ? { x: 0, y: 0.6, z: 1210 }
+          ? { x: 0, y: 0.75, z: 1240 }
           : { x: 0, y: 0.5, z: 10 };
 
     this.activeVehicleEntity = new VehicleEntity(spec, createDefaultCustomization(spec), this.assets);
     this.activeVehiclePhysics = new VehiclePhysics(this.physics, spec, { ...DEFAULT_UPGRADES }, spawnPos, 0);
     this.scene.add(this.activeVehicleEntity.root);
+    telemetry.hasActiveVehicle = true;
+    telemetry.activeOwnedVehicleId = null;
     telemetry.activeVehicleSpecId = spec.id;
     useGameStore.getState().setActiveModal('none');
     this.enterActiveVehicle();
@@ -419,9 +468,31 @@ export class GameEngine {
       }
     } else if (tool === 'coffee') {
       this.coffeeBoostUntil = this.elapsedSec + 15;
-      this.sound.playCashChime();
-      this.particles.emitBurst(focus, 0x34d399, 12);
-      store.pushToast('Эспрессо выпит — ускорение бега на 15 секунд!', 'cash');
+      this.avatar.playConsumeAnimation();
+      this.sound.playTone(620, 0.1, 'sine', 0.12);
+      setTimeout(() => this.sound.playTone(840, 0.14, 'sine', 0.12), 110);
+      this.particles.emitBurst(new THREE.Vector3(focus.x, focus.y + 1.5, focus.z), 0x34d399, 12);
+      store.pushToast('☕ Вкусный кофе выпит — заряд бодрости и ускорение на 15 с!', 'cash');
+    } else if (tool === 'soda') {
+      this.coffeeBoostUntil = this.elapsedSec + 12;
+      this.avatar.playConsumeAnimation();
+      this.sound.playTone(760, 0.08, 'triangle', 0.12);
+      setTimeout(() => this.sound.playTone(1040, 0.12, 'sine', 0.11), 90);
+      this.particles.emitBurst(new THREE.Vector3(focus.x, focus.y + 1.5, focus.z), 0x38bdf8, 16);
+      store.pushToast('🥤 Освежающая газировка! Пузырьки и прилив сил (+скорость)!', 'info');
+    } else if (tool === 'burger' || tool === 'pizza' || tool === 'donut' || tool === 'icecream') {
+      this.avatar.playConsumeAnimation();
+      this.sound.playTone(320, 0.07, 'triangle', 0.12);
+      setTimeout(() => this.sound.playTone(460, 0.08, 'triangle', 0.12), 120);
+      const foodColor = tool === 'donut' || tool === 'icecream' ? 0xf472b6 : 0xfacc15;
+      this.particles.emitBurst(new THREE.Vector3(focus.x, focus.y + 1.5, focus.z), foodColor, 14);
+      const labels: Record<string, string> = {
+        burger: '🍔 Вы съели сочный бургер! Очень вкусно!',
+        pizza: '🍕 Вы съели горячий кусочек пиццы! Ням-ням!',
+        donut: '🍩 Сладкий глазированный пончик — настроение на максимум!',
+        icecream: '🍦 Вкусное мороженое в рожке! Освежает!',
+      };
+      store.pushToast(labels[tool], 'cash');
     } else if (tool === 'guitar') {
       const notes = [261.6, 329.6, 392.0, 523.2];
       notes.forEach((f, idx) => setTimeout(() => this.sound.playTone(f, 0.35, 'triangle', 0.14), idx * 75));
@@ -451,19 +522,68 @@ export class GameEngine {
     }
   }
 
+  private getActiveVehiclePoseMode(): 'car' | 'moto' | 'bicycle' {
+    const cat = this.activeVehicleEntity?.spec.category;
+    if (cat === 'Bicycle') return 'bicycle';
+    if (cat === 'Motorcycle') return 'moto';
+    return 'car';
+  }
+
   enterActiveVehicle() {
     if (!this.activeVehicleEntity || !this.activeVehiclePhysics) return;
+    const wasInVehicle = this.isInVehicle;
     this.isInVehicle = true;
     this.characterPhysics?.setEnabled(false);
-    this.seatAvatarInVehicle();
+    const attachedCats = this.seatAvatarInVehicle();
+    if (attachedCats.length > 0 && !wasInVehicle) {
+      this.sound.playCatMeow();
+      const names = attachedCats.map((c) => c.name).join(', ');
+      useGameStore
+        .getState()
+        .pushToast(
+          attachedCats.length === 1
+            ? `🐾 ${names} поехал с вами!`
+            : `🐾 Котики (${names}) поехали вместе с вами!`,
+          'info',
+        );
+    }
   }
 
   private seatAvatarInVehicle() {
-    if (!this.activeVehicleEntity) return;
+    if (!this.activeVehicleEntity) return [];
     this.activeVehicleEntity.driverSeatAnchor.add(this.avatar.root);
     this.avatar.root.position.set(0, 0, 0);
     this.avatar.root.rotation.set(0, 0, 0);
-    this.avatar.setSeatedPose(true, 0);
+    this.avatar.setSeatedPose(true, 0, this.getActiveVehiclePoseMode(), this.bikePedalPhase);
+    return this.cats?.attachFollowingCatToVehicle(this.activeVehicleEntity.catSeatAnchor) ?? [];
+  }
+
+  dismissCat(catId: string) {
+    const dropPos = this.isInVehicle && this.activeVehiclePhysics
+      ? (() => {
+          const t = this.activeVehiclePhysics.chassisBody.translation();
+          return { x: t.x + 2.2, y: 0.04, z: t.z };
+        })()
+      : undefined;
+    const cat = this.cats?.unfollowCat(catId, dropPos);
+    if (cat) {
+      this.sound.playTone(420, 0.1, 'triangle', 0.1);
+      useGameStore.getState().pushToast(`🐾 ${cat.name} больше не ходит за вами.`, 'info');
+    }
+  }
+
+  dismissAllCats() {
+    const dropPos = this.isInVehicle && this.activeVehiclePhysics
+      ? (() => {
+          const t = this.activeVehiclePhysics.chassisBody.translation();
+          return { x: t.x + 2.2, y: 0.04, z: t.z };
+        })()
+      : undefined;
+    const count = this.cats?.unfollowAllCats(dropPos) ?? 0;
+    if (count > 0) {
+      this.sound.playTone(380, 0.12, 'triangle', 0.1);
+      useGameStore.getState().pushToast('🐾 Котики больше не ходят за вами.', 'info');
+    }
   }
 
   exitActiveVehicle() {
@@ -482,6 +602,10 @@ export class GameEngine {
     this.avatar.root.position.copy(this.avatarPos);
     this.avatar.root.rotation.set(0, this.avatarHeading, 0);
     this.avatar.setSeatedPose(false);
+
+    // Hop companion cat out right beside the player so it keeps following on foot!
+    const catExitPos = this.avatarPos.clone().addScaledVector(fwd, 1.35);
+    this.cats?.detachFollowingCatFromVehicle(catExitPos, this.avatarHeading);
   }
 
   private restoreBorrowedParkedCar() {
@@ -519,6 +643,8 @@ export class GameEngine {
     this.activeVehiclePhysics = new VehiclePhysics(this.physics, spec, { ...DEFAULT_UPGRADES }, parked.pos, parked.heading);
     this.activeVehiclePhysics.transmissionMode = useGameStore.getState().settings.transmissionDefault;
     this.scene.add(this.activeVehicleEntity.root);
+    telemetry.hasActiveVehicle = true;
+    telemetry.activeOwnedVehicleId = null;
     telemetry.activeVehicleSpecId = spec.id;
 
     this.enterActiveVehicle();
@@ -563,8 +689,38 @@ export class GameEngine {
         return;
       }
     }
-    if (!this.activeVehiclePhysics) return;
+    if (!this.activeVehiclePhysics) {
+      useGameStore.getState().pushToast('Машина убрана в гараж — откройте «Гараж», чтобы выбрать авто!', 'info');
+      return;
+    }
     this.enterActiveVehicle();
+  }
+
+  orderCafeItem(item: 'coffee' | 'soda' | 'burger' | 'pizza' | 'donut' | 'icecream', consumeNow: boolean) {
+    const store = useGameStore.getState();
+    store.setEquippedTool(item);
+    this.syncAvatarFromStore();
+    if (consumeNow) {
+      this.useEquippedTool();
+    } else {
+      const heldLabels: Record<typeof item, string> = {
+        coffee: '☕ Вы взяли кофе в руки! Нажмите кнопку внизу, чтобы выпить.',
+        soda: '🥤 Вы взяли газировку в руки! Нажмите кнопку внизу, чтобы выпить.',
+        burger: '🍔 Вы взяли бургер в руки! Нажмите кнопку внизу, чтобы съесть.',
+        pizza: '🍕 Вы взяли пиццу в руки! Нажмите кнопку внизу, чтобы съесть.',
+        donut: '🍩 Вы взяли пончик в руки! Нажмите кнопку внизу, чтобы съесть.',
+        icecream: '🍦 Вы взяли мороженое в руки! Нажмите кнопку внизу, чтобы съесть.',
+      };
+      store.pushToast(heldLabels[item], 'info');
+    }
+  }
+
+  teleportToCafe() {
+    if (this.isInVehicle) {
+      this.exitActiveVehicle();
+    }
+    this.teleportTo({ x: -64, y: 0.05, z: 112 }, Math.PI);
+    useGameStore.getState().pushToast('☕ Добро пожаловать в кофейню! Нажмите [E] у стойки.', 'info');
   }
 
   teleportToHome() {
@@ -575,10 +731,18 @@ export class GameEngine {
     if (this.isInVehicle) {
       this.exitActiveVehicle();
     }
-    this.teleportTo(
-      { x: BROOKHAVEN_HOME_PLOT_POS.x, y: 0.05, z: BROOKHAVEN_HOME_PLOT_POS.z + 12.8 },
-      Math.PI,
-    );
+    this.avatarPos.set(BROOKHAVEN_HOME_PLOT_POS.x, 0.05, BROOKHAVEN_HOME_PLOT_POS.z + 12.8);
+    this.avatarHeading = Math.PI;
+    this.cameraCtrl.orbitYaw = Math.PI * 2;
+    this.characterPhysics?.teleport(this.avatarPos);
+    this.avatar.root.position.copy(this.avatarPos);
+    this.avatar.root.rotation.y = this.avatarHeading;
+    this.cats?.teleportFollowingCatNear(this.avatarPos, this.avatarHeading);
+
+    // Park the player's currently active car neatly on the home driveway (never spawns if user put it away!)
+    if (this.activeVehiclePhysics) {
+      this.activeVehiclePhysics.teleport(BROOKHAVEN_HOME_PARKING_POS, BROOKHAVEN_HOME_PARKING_HEADING);
+    }
     store.pushToast('Телепорт к дому! Нажмите [E] у двери, чтобы войти.', 'info');
   }
 
@@ -592,8 +756,9 @@ export class GameEngine {
       this.characterPhysics?.teleport(this.avatarPos);
       this.avatar.root.position.copy(this.avatarPos);
       this.avatar.root.rotation.y = heading;
-      const isInsideHome = pos.x > 28 && pos.x < 56 && pos.z > 96 && pos.z < 120;
-      if (this.activeVehiclePhysics && pos.y < 2.0 && !isInsideHome) {
+      this.cats?.teleportFollowingCatNear(this.avatarPos, heading);
+      const isNearHome = pos.x > 20 && pos.x < 70 && pos.z > 90 && pos.z < 145;
+      if (this.activeVehiclePhysics && pos.y < 2.0 && !isNearHome) {
         this.activeVehiclePhysics.teleport({ x: pos.x + 6, y: pos.y + 0.5, z: pos.z }, heading);
       }
     }
@@ -656,6 +821,7 @@ export class GameEngine {
   }
 
   private destroyActiveVehicle() {
+    this.cats?.detachFollowingCatFromVehicle();
     if (this.isInVehicle) {
       this.scene.add(this.avatar.root);
       this.avatar.setSeatedPose(false);
@@ -796,9 +962,7 @@ export class GameEngine {
           return;
         }
         if (s.kind === 'cafe_coffee') {
-          this.sound.playCashChime();
-          store.pushToast('Эспрессо и свежие вафли — заряд энергии!', 'cash');
-          this.particles.emitBurst(focus, 0x34d399, 10);
+          store.setActiveModal('cafe');
           return;
         }
         if (s.kind === 'school_board') {
@@ -812,15 +976,23 @@ export class GameEngine {
       }
     }
 
-    // 1c. Pet nearby Street Cat! (Meows, hops with pink hearts & happily follows you around!)
+    // 1c. Pet nearby Street Cat! (Meows, hops with pink hearts & adds to your following cat squad!)
     if (!this.isInVehicle) {
       const nearCat = this.cats.getNearestCat(focus, 4.2);
       if (nearCat) {
-        this.cats.petCat(nearCat.id);
+        const res = this.cats.petCat(nearCat.id);
         this.sound.playCatMeow();
         this.particles.emitBurst(new THREE.Vector3(nearCat.pos.x, nearCat.pos.y + 0.7, nearCat.pos.z), 0xf472b6, 14);
-        store.addCash(250, 15);
-        store.pushToast(`Мур-мяу! ${nearCat.name} рад и теперь гуляет рядом с вами (+€250)`, 'cash');
+        if (res && res.newlyFollowing) {
+          store.addCash(250, 15);
+          const squadMsg =
+            res.totalFollowing > 1
+              ? `Мур-мяу! ${nearCat.name} теперь гуляет вместе с вами (рядом котиков: ${res.totalFollowing}, +€250)`
+              : `Мур-мяу! ${nearCat.name} рад и теперь гуляет рядом с вами (+€250)`;
+          store.pushToast(squadMsg, 'cash');
+        } else {
+          store.pushToast(`Мур-мяу! ${nearCat.name} мурчит! (Нажмите «Не ходи», чтобы отпустить)`, 'info');
+        }
         return;
       }
     }
@@ -842,6 +1014,17 @@ export class GameEngine {
       } else {
         store.pushToast('Домашний сейф пуст (скоро пополнится)!', 'info');
       }
+      return;
+    }
+
+    // 1e. Home Kitchen Snack Spot (Floor 1 kitchen counter at 42+5.4, 108+7.9)
+    if (
+      !this.isInVehicle &&
+      store.brookhavenHome.spawned &&
+      focus.y < 3.0 &&
+      Math.hypot(focus.x - (BROOKHAVEN_HOME_PLOT_POS.x + 5.4), focus.z - (BROOKHAVEN_HOME_PLOT_POS.z + 7.2)) < 3.6
+    ) {
+      store.setActiveModal('cafe');
       return;
     }
 
@@ -1053,7 +1236,11 @@ export class GameEngine {
       );
 
       if (this.isInVehicle) {
-        this.avatar.setSeatedPose(true, lastVehTel.steerAngle * 2.2);
+        const poseMode = this.getActiveVehiclePoseMode();
+        if (poseMode === 'bicycle') {
+          this.bikePedalPhase += lastVehTel.wheelSpinDelta * 0.72;
+        }
+        this.avatar.setSeatedPose(true, lastVehTel.steerAngle * 2.2, poseMode, this.bikePedalPhase);
       }
 
       const carFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(carQuat);
@@ -1213,17 +1400,27 @@ export class GameEngine {
         }
       }
 
-      // Driving Audio
-      this.sound.updateDrivingAudio(
-        this.elapsedSec,
-        this.isInVehicle && !modalOpen,
-        lastVehTel.rpm,
-        lastVehTel.isBoosting,
-        this.activeVehiclePhysics.upgrades.aspiration,
-        lightsNow.siren,
-        this.input.state.horn && this.isInVehicle && !modalOpen,
-        this.activeVehicleEntity.customization.horn,
-      );
+      // Driving Audio (quiet cycling with cheerful bell chime for Bicycle!)
+      const isBicycle = this.activeVehicleEntity.spec.category === 'Bicycle';
+      if (isBicycle) {
+        // Silent cycling (cheerful bell handled below)
+      } else {
+        this.sound.updateDrivingAudio(
+          this.elapsedSec,
+          this.isInVehicle && !modalOpen,
+          lastVehTel.rpm,
+          lastVehTel.isBoosting,
+          this.activeVehiclePhysics.upgrades.aspiration,
+          lightsNow.siren,
+          this.input.state.horn && this.isInVehicle && !modalOpen,
+          this.activeVehicleEntity.customization.horn,
+        );
+      }
+      if (isBicycle && this.input.state.horn && this.isInVehicle && !modalOpen) {
+        if (Math.floor(this.elapsedSec * 6) % 2 === 0) {
+          this.sound.playTone(1380, 0.08, 'sine', 0.12);
+        }
+      }
     }
 
     // 3. On-foot avatar update
@@ -1248,8 +1445,12 @@ export class GameEngine {
     this.brookhaven.update(dt, this.elapsedSec, focusPos);
     this.brookhavenHome.sync(store.brookhavenHome);
     this.brookhavenHome.update(this.elapsedSec, dt);
-    this.npcs.update(dt, this.elapsedSec);
-    this.cats.update(dt, this.elapsedSec, this.avatarPos, this.isInVehicle);
+    this.npcs.update(dt, this.elapsedSec, focusPos);
+    this.cats.update(dt, this.elapsedSec, focusPos, this.isInVehicle, telemetry.playerHeading);
+    telemetry.followingCats = this.cats.getFollowingCats().map((c) => ({ id: c.id, name: c.name }));
+    const nearCatForUi = !this.isInVehicle ? this.cats.getNearestCat(focusPos, 4.2) : null;
+    telemetry.nearFollowingCat =
+      nearCatForUi && nearCatForUi.followingPlayer ? { id: nearCatForUi.id, name: nearCatForUi.name } : null;
     this.particles.update(dt);
     this.traffic.update(dt, store.settings.trafficEnabled, this.lighting.isNight, store.teamRole === 'police', focusPos, this.isInVehicle);
 
@@ -1311,6 +1512,11 @@ export class GameEngine {
           Math.hypot(focusPos.x - this.brookhavenHome.safePos.x, focusPos.z - this.brookhavenHome.safePos.z) < 4.5
         ) {
           prompt = '[E] Открыть домашний сейф (+€8 000)';
+        } else if (
+          focusPos.y < 3.0 &&
+          Math.hypot(focusPos.x - (BROOKHAVEN_HOME_PLOT_POS.x + 5.4), focusPos.z - (BROOKHAVEN_HOME_PLOT_POS.z + 7.2)) < 3.6
+        ) {
+          prompt = '[E] Кухня: взять еду или напиток';
         }
       }
       if (!prompt) {
@@ -1333,11 +1539,21 @@ export class GameEngine {
       if (!prompt && !this.isInVehicle) {
         const nearParked = this.getNearestEnterableParkedCar(6.8);
         if (nearParked) {
-          prompt = `[F / E] Сесть за руль: ${getVehicleSpec(nearParked.specId).name}`;
+          const nearSpec = getVehicleSpec(nearParked.specId);
+          const rideVerb =
+            nearSpec.category === 'Bicycle' || nearSpec.category === 'Motorcycle'
+              ? 'Сесть на'
+              : 'Сесть за руль:';
+          prompt = `[F / E] ${rideVerb} ${nearSpec.name}`;
         } else if (this.activeVehiclePhysics) {
           const vt = this.activeVehiclePhysics.chassisBody.translation();
           if (Math.hypot(vt.x - this.avatarPos.x, vt.z - this.avatarPos.z) < 7.5) {
-            prompt = `[F / E] Сесть за руль: ${this.activeVehicleEntity?.spec.name ?? 'Авто'}`;
+            const actSpec = this.activeVehicleEntity?.spec;
+            const rideVerb =
+              actSpec?.category === 'Bicycle' || actSpec?.category === 'Motorcycle'
+                ? 'Сесть на'
+                : 'Сесть за руль:';
+            prompt = `[F / E] ${rideVerb} ${actSpec?.name ?? 'Авто'}`;
           }
         }
       }
@@ -1385,6 +1601,11 @@ export class GameEngine {
       store: useGameStore,
       enterVehicle: () => this.enterActiveVehicle(),
       exitVehicle: () => this.exitActiveVehicle(),
+      despawnVehicle: () => this.despawnActiveVehicle(),
+      parkAtHomeById: (id: string) => {
+        const owned = useGameStore.getState().ownedVehicles.find((v) => v.id === id);
+        if (owned) this.parkOwnedVehicleAtHome(owned);
+      },
       spawnOwnedById: (id: string, autoEnter = true) => {
         const owned = useGameStore.getState().ownedVehicles.find((v) => v.id === id);
         if (owned) this.spawnOwnedVehicle(owned, undefined, undefined, autoEnter);

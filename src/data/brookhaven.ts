@@ -19,6 +19,11 @@ export type BackpackToolId =
   | 'c4'
   | 'extinguisher'
   | 'coffee'
+  | 'soda'
+  | 'burger'
+  | 'pizza'
+  | 'donut'
+  | 'icecream'
   | 'guitar'
   | 'skateboard'
   | 'balloon'
@@ -90,7 +95,12 @@ export const BACKPACK_TOOLS: {
   { id: 'flashlight', label: 'Фонарик LED', emoji: '🔦', desc: '3D-луч света для ночных прогулок и секретов.', actionHint: 'Вкл/Выкл свет' },
   { id: 'c4', label: 'Бомба C4', emoji: '💣', desc: 'Взрывает хранилище банка или домашние сейфы!', actionHint: 'Взорвать C4!' },
   { id: 'extinguisher', label: 'Огнетушитель', emoji: '🧯', desc: 'Тушит пожар в доме (+€5 000!).', actionHint: 'Тушить пеной' },
-  { id: 'coffee', label: 'Эспрессо', emoji: '☕', desc: 'Ускорение бега на 15 секунд!', actionHint: 'Выпить кофе' },
+  { id: 'coffee', label: 'Кофе', emoji: '☕', desc: 'Тёплый ароматный кофе (+ускорение бега на 15 с!).', actionHint: 'Выпить кофе' },
+  { id: 'soda', label: 'Газировка', emoji: '🥤', desc: 'Холодная шипучая газировка с трубочкой!', actionHint: 'Выпить газировку' },
+  { id: 'burger', label: 'Бургер', emoji: '🍔', desc: 'Сочный бургер с сыром и зеленью.', actionHint: 'Съесть бургер' },
+  { id: 'pizza', label: 'Пицца', emoji: '🍕', desc: 'Горячий кусочек пиццы с пепперони.', actionHint: 'Съесть пиццу' },
+  { id: 'donut', label: 'Пончик', emoji: '🍩', desc: 'Сладкий глазированный пончик из пекарни.', actionHint: 'Съесть пончик' },
+  { id: 'icecream', label: 'Мороженое', emoji: '🍦', desc: 'Сливочное мороженое в хрустящем рожке.', actionHint: 'Съесть мороженое' },
   { id: 'guitar', label: 'Гитара', emoji: '🎸', desc: 'Играть живые аккорды на набережной.', actionHint: 'Сыграть аккорд' },
   { id: 'skateboard', label: 'Скейтборд', emoji: '🛹', desc: 'Быстрая езда по городу (2x скорость)!', actionHint: 'Трюк!' },
   { id: 'balloon', label: 'Воздушный шар', emoji: '🎈', desc: 'Высокие прыжки с низкой гравитацией!', actionHint: 'Суперпрыжок' },

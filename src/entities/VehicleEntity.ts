@@ -132,6 +132,7 @@ export class VehicleEntity {
   public root = new THREE.Group();
   public bodyGroup = new THREE.Group();
   public driverSeatAnchor = new THREE.Group();
+  public catSeatAnchor = new THREE.Group();
 
   public spec: VehicleSpec;
   public customization: VehicleCustomization;
@@ -165,6 +166,12 @@ export class VehicleEntity {
   private policeBlueMat: THREE.MeshStandardMaterial | null = null;
   private heliMainRotor: THREE.Group | null = null;
   private heliTailRotor: THREE.Group | null = null;
+  private planePropeller: THREE.Group | null = null;
+  private bikeSteerGroup: THREE.Group | null = null;
+  private bikeWheelFront: THREE.Group | null = null;
+  private bikeWheelRear: THREE.Group | null = null;
+  private bikeCrankGroup: THREE.Group | null = null;
+  private bikeLeanAngle = 0;
 
   private wheelBaseZ = 1.42;
   private trackHalfX = 0.94;
@@ -178,7 +185,9 @@ export class VehicleEntity {
     this.root.add(this.bodyGroup);
 
     this.driverSeatAnchor.position.set(-0.36, 0.72, 0.05);
+    this.catSeatAnchor.position.set(0, 1.32, -0.2);
     this.bodyGroup.add(this.driverSeatAnchor);
+    this.bodyGroup.add(this.catSeatAnchor);
     this.bodyGroup.add(this.spoilerMount);
 
     this.headlightMat = new THREE.MeshStandardMaterial({
@@ -356,6 +365,8 @@ export class VehicleEntity {
       });
       this.spoilerMount.position.set(0, 0.94, -2.02);
       this.driverSeatAnchor.position.set(0.36, 0.56, 0.06);
+      const ferrariBox = new THREE.Box3().setFromObject(glb);
+      this.catSeatAnchor.position.set(0, Math.max(1.12, ferrariBox.max.y - 0.02), -0.22);
     } else if (kind === 'glb_pmndrs') {
       glb.scale.setScalar(1.05);
       glb.position.set(0, 0.55, 0);
@@ -371,6 +382,8 @@ export class VehicleEntity {
         }
       });
       this.spoilerMount.position.set(0, 1.05, -1.9);
+      const pmBox = new THREE.Box3().setFromObject(glb);
+      this.catSeatAnchor.position.set(0, Math.max(1.25, pmBox.max.y - 0.02), -0.15);
     } else if (kind === 'glb_kenney_car') {
       // Kenney Car Kit GLBs face +Z with wheelbase ~1.62 -> scale ~1.72 for realistic 4.45m proportions!
       const isSuvOrRace = this.spec.category === 'SUV' || this.spec.category === 'Hypercar';
@@ -405,6 +418,12 @@ export class VehicleEntity {
         }
       });
 
+      // Measure actual roof top BEFORE adding police lightbars so the cat sits flush on the roof!
+      glb.updateMatrixWorld(true);
+      const carBox = new THREE.Box3().setFromObject(glb);
+      const roofTop = Number.isFinite(carBox.max.y) ? carBox.max.y : 1.55;
+      this.catSeatAnchor.position.set(0, roofTop - 0.02, this.spec.category === 'Police' ? -0.52 : -0.16);
+
       // Add glowing police strobe bar on top of police.glb
       if (this.spec.category === 'Police') {
         this.policeRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.5 });
@@ -419,8 +438,9 @@ export class VehicleEntity {
       this.spoilerMount.position.set(0, 1.15, -1.95);
       this.driverSeatAnchor.position.set(-0.32, 0.55, 0.08);
     } else if (kind === 'glb_kenney_moto') {
-      glb.scale.setScalar(1.45);
-      glb.position.set(0, 0.05, 0);
+      // Realistic sportbike scale (~2.15m long, ~1.18m handlebar height) so the 1.82m rider sits cleanly ON TOP!
+      glb.scale.setScalar(0.95);
+      glb.position.set(0, 0.04, 0);
       this.wheelHubs.forEach((h) => (h.visible = false));
       glb.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
@@ -428,10 +448,17 @@ export class VehicleEntity {
           if (!mesh.name.toLowerCase().includes('wheel')) {
             const mat = this.createBodyPaintMat();
             mesh.material = mat;
+          } else {
+            this.glbNativeWheels.push(obj);
           }
         }
       });
-      this.driverSeatAnchor.position.set(0, 0.78, -0.1);
+      glb.updateMatrixWorld(true);
+      const motoBox = new THREE.Box3().setFromObject(glb);
+      const saddleY = Number.isFinite(motoBox.max.y) ? Math.max(0.92, motoBox.max.y * 0.72) : 0.96;
+      // Place rider cleanly ON TOP of the motorcycle saddle (full torso & shoulders clearly above tank/bars!)
+      this.driverSeatAnchor.position.set(0, saddleY + 0.14, -0.22);
+      this.catSeatAnchor.position.set(0, saddleY + 0.12, -0.76);
     } else if (kind === 'glb_kenney_truck') {
       glb.scale.setScalar(1.65);
       glb.position.set(0, 0.05, 0);
@@ -446,6 +473,9 @@ export class VehicleEntity {
         }
       });
       this.driverSeatAnchor.position.set(-0.32, 0.92, 0.1);
+      glb.updateMatrixWorld(true);
+      const truckBox = new THREE.Box3().setFromObject(glb);
+      this.catSeatAnchor.position.set(0, Number.isFinite(truckBox.max.y) ? truckBox.max.y - 0.02 : 2.1, 0.35);
     }
 
     wrapper.add(glb);
@@ -465,6 +495,137 @@ export class VehicleEntity {
     const secMat = this.createSecondaryMat();
     const glassMat = this.createGlassMat();
     const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.35 });
+
+    if (kind === 'proc_bicycle') {
+      // Classic Dutch City Bicycle (Omafiets) with spoked wheels, turning handlebars, basket, leather saddle, spinning pedals & rear rack!
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.22 });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.88 });
+      const leatherMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 });
+      const basketMat = new THREE.MeshStandardMaterial({ color: 0xd4a373, roughness: 0.82 });
+
+      const buildBikeWheel = () => {
+        const wg = new THREE.Group();
+        const tire = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.042, 10, 22), tireMat);
+        tire.rotation.y = Math.PI / 2;
+        tire.castShadow = true;
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.315, 0.016, 8, 20), chromeMat);
+        rim.rotation.y = Math.PI / 2;
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.1, 10), chromeMat);
+        hub.rotation.z = Math.PI / 2;
+        wg.add(tire, rim, hub);
+        for (let s = 0; s < 6; s++) {
+          const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.62, 6), chromeMat);
+          spoke.rotation.x = (s * Math.PI) / 6;
+          wg.add(spoke);
+        }
+        return wg;
+      };
+
+      const addTube = (p1: THREE.Vector3, p2: THREE.Vector3, r: number, mat: THREE.Material, parent: THREE.Object3D) => {
+        const dir = p2.clone().sub(p1);
+        const len = dir.length();
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), mat);
+        cyl.position.copy(p1).addScaledVector(dir, 0.5);
+        cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        cyl.castShadow = true;
+        parent.add(cyl);
+      };
+
+      // Rear wheel (z = -0.64, y = 0.38)
+      this.bikeWheelRear = buildBikeWheel();
+      this.bikeWheelRear.position.set(0, 0.38, -0.64);
+      container.add(this.bikeWheelRear);
+
+      // Frame tubes
+      const bb = new THREE.Vector3(0, 0.38, -0.10);     // bottom bracket
+      const seatTop = new THREE.Vector3(0, 0.84, -0.24); // seat tube top
+      const headBot = new THREE.Vector3(0, 0.72, 0.44);  // head tube bottom
+      const headTop = new THREE.Vector3(0, 0.94, 0.38);  // head tube top
+      const rearAxleL = new THREE.Vector3(-0.07, 0.38, -0.64);
+      const rearAxleR = new THREE.Vector3(0.07, 0.38, -0.64);
+
+      addTube(bb, seatTop, 0.028, paintMat, container);
+      addTube(bb, headBot, 0.030, paintMat, container);
+      addTube(seatTop, headTop, 0.024, paintMat, container);
+      addTube(headBot, headTop, 0.032, paintMat, container);
+      addTube(bb, rearAxleL, 0.018, paintMat, container);
+      addTube(bb, rearAxleR, 0.018, paintMat, container);
+      addTube(seatTop, rearAxleL, 0.016, paintMat, container);
+      addTube(seatTop, rearAxleR, 0.016, paintMat, container);
+
+      // Seatpost + Leather Saddle
+      addTube(seatTop, new THREE.Vector3(0, 0.96, -0.27), 0.018, chromeMat, container);
+      const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.075, 0.34), leatherMat);
+      saddle.position.set(0, 0.98, -0.26);
+      saddle.castShadow = true;
+      container.add(saddle);
+
+      // Rear Luggage Rack (also holds companion cats!)
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.50), darkTrimMat);
+      rack.position.set(0, 0.82, -0.64);
+      addTube(rearAxleL, new THREE.Vector3(-0.11, 0.82, -0.78), 0.012, darkTrimMat, container);
+      addTube(rearAxleR, new THREE.Vector3(0.11, 0.82, -0.78), 0.012, darkTrimMat, container);
+      const tailReflector = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.04), this.taillightMat);
+      tailReflector.position.set(0, 0.82, -0.90);
+      container.add(rack, tailReflector);
+
+      // Spinning Crankset & Pedals
+      this.bikeCrankGroup = new THREE.Group();
+      this.bikeCrankGroup.position.copy(bb);
+      const chainring = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 14), chromeMat);
+      chainring.rotation.z = Math.PI / 2;
+      chainring.position.x = 0.05;
+      this.bikeCrankGroup.add(chainring);
+      for (const side of [-1, 1]) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.18, 0.03), chromeMat);
+        arm.position.set(side * 0.09, side * 0.08, 0);
+        const pedal = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.08), darkTrimMat);
+        pedal.position.set(side * 0.16, side * 0.16, 0);
+        this.bikeCrankGroup.add(arm, pedal);
+      }
+      container.add(this.bikeCrankGroup);
+
+      // Articulated Steering Assembly (front fork + front wheel + Dutch curved handlebars + wicker basket + lamp!)
+      this.bikeSteerGroup = new THREE.Group();
+      this.bikeSteerGroup.position.set(0, 0.72, 0.44);
+      const stemTop = new THREE.Vector3(0, 0.42, -0.06);
+      addTube(new THREE.Vector3(0, 0, 0), stemTop, 0.022, chromeMat, this.bikeSteerGroup);
+      // Fork blades down to front axle
+      addTube(new THREE.Vector3(-0.04, 0, 0), new THREE.Vector3(-0.07, -0.34, 0.22), 0.018, paintMat, this.bikeSteerGroup);
+      addTube(new THREE.Vector3(0.04, 0, 0), new THREE.Vector3(0.07, -0.34, 0.22), 0.018, paintMat, this.bikeSteerGroup);
+      // Curved handlebars + leather grips + brass bell
+      addTube(new THREE.Vector3(-0.34, 0.43, -0.14), new THREE.Vector3(0.34, 0.43, -0.14), 0.018, chromeMat, this.bikeSteerGroup);
+      for (const sx of [-1, 1]) {
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.14, 10), leatherMat);
+        grip.rotation.z = Math.PI / 2;
+        grip.position.set(sx * 0.34, 0.43, -0.14);
+        this.bikeSteerGroup.add(grip);
+      }
+      const bell = new THREE.Mesh(
+        new THREE.SphereGeometry(0.036, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 }),
+      );
+      bell.position.set(0.18, 0.46, -0.12);
+      // Front wicker basket + warm front bike lamp
+      const basket = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.26), basketMat);
+      basket.position.set(0, 0.24, 0.18);
+      const bikeLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.09, 10), this.headlightMat);
+      bikeLamp.rotation.x = Math.PI / 2;
+      bikeLamp.position.set(0, 0.12, 0.16);
+      this.bikeSteerGroup.add(bell, basket, bikeLamp);
+
+      this.bikeWheelFront = buildBikeWheel();
+      this.bikeWheelFront.position.set(0, -0.34, 0.22);
+      this.bikeSteerGroup.add(this.bikeWheelFront);
+      container.add(this.bikeSteerGroup);
+
+      // Hide procedural car wheels, flames & wide car headlights
+      this.wheelHubs.forEach((h) => (h.visible = false));
+      this.driverSeatAnchor.position.set(0, 1.00, -0.26);
+      this.catSeatAnchor.position.set(0, 0.85, -0.66);
+      this.bodyGroup.add(container);
+      return;
+    }
 
     if (kind === 'proc_boat') {
       // Sleek offshore V-hull speedboat
@@ -499,6 +660,215 @@ export class VehicleEntity {
         container.add(motor);
       }
       this.driverSeatAnchor.position.set(0, 0.88, -0.35);
+      this.catSeatAnchor.position.set(0.48, 1.07, -0.35);
+      this.bodyGroup.add(container);
+      return;
+    }
+
+    if (kind === 'proc_airplane' || kind === 'proc_jet') {
+      const isAirliner = kind === 'proc_jet';
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+      const navRed = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 2.2 });
+      const navGreen = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 2.2 });
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+
+      if (isAirliner) {
+        // --- PASSENGER AIRLINER (Большой пассажирский самолёт с иллюминаторами и 2 турбинами под крыльями!) ---
+        const fuseLen = 11.4;
+        const fuseRad = 1.05;
+        const fuselage = new THREE.Mesh(
+          new THREE.CylinderGeometry(fuseRad, fuseRad * 0.96, fuseLen, 20),
+          paintMat,
+        );
+        fuselage.rotation.x = Math.PI / 2;
+        fuselage.position.set(0, 1.85, 0);
+        fuselage.castShadow = true;
+        container.add(fuselage);
+
+        // Rounded airline nose + cockpit windows + tapered rear tail cone
+        const noseDome = new THREE.Mesh(new THREE.SphereGeometry(fuseRad, 18, 14), paintMat);
+        noseDome.scale.set(1, 0.95, 1.75);
+        noseDome.position.set(0, 1.82, fuseLen / 2);
+        container.add(noseDome);
+
+        const cockpitWin = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.44, 0.72), glassMat);
+        cockpitWin.position.set(0, 2.18, fuseLen / 2 + 0.88);
+        cockpitWin.rotation.x = -0.35;
+        container.add(cockpitWin);
+
+        const tailCone = new THREE.Mesh(new THREE.ConeGeometry(fuseRad * 0.96, 3.2, 16), paintMat);
+        tailCone.rotation.x = -Math.PI / 2;
+        tailCone.position.set(0, 1.92, -fuseLen / 2 - 1.55);
+        container.add(tailCone);
+
+        // Signature blue airline cheatline + 10 glowing passenger porthole windows on BOTH sides!
+        const winGlowMat = new THREE.MeshStandardMaterial({
+          color: 0xbae6fd,
+          emissive: 0x38bdf8,
+          emissiveIntensity: 0.45,
+          roughness: 0.15,
+        });
+        for (const sx of [-1, 1]) {
+          const cheatline = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.34, fuseLen - 0.6), secMat);
+          cheatline.position.set(sx * (fuseRad - 0.02), 1.68, 0);
+          container.add(cheatline);
+          for (let wi = 0; wi < 10; wi++) {
+            const win = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.28, 0.34), winGlowMat);
+            win.position.set(sx * (fuseRad - 0.01), 2.08, 4.1 - wi * 0.88);
+            container.add(win);
+          }
+        }
+
+        // Large swept passenger airliner wings + upturned blue winglets + 2 under-wing turbofan engines!
+        const wingSpan = 14.6;
+        const mainWing = new THREE.Mesh(new THREE.BoxGeometry(wingSpan, 0.22, 2.45), paintMat);
+        mainWing.position.set(0, 1.48, 0.35);
+        mainWing.castShadow = true;
+        container.add(mainWing);
+
+        for (const sx of [-1, 1]) {
+          const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.15, 1.15), secMat);
+          winglet.position.set(sx * (wingSpan / 2), 2.0, 0.0);
+          winglet.rotation.z = -sx * 0.22;
+          container.add(winglet);
+
+          const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), sx < 0 ? navRed : navGreen);
+          beacon.position.set(sx * (wingSpan / 2 + 0.08), 1.52, 0.35);
+          container.add(beacon);
+
+          // Under-wing turbofan jet nacelle!
+          const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.55, 1.2), chromeMat);
+          pylon.position.set(sx * 3.1, 1.22, 0.65);
+          const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.46, 2.25, 16), secMat);
+          nacelle.rotation.x = Math.PI / 2;
+          nacelle.position.set(sx * 3.1, 0.92, 0.85);
+          nacelle.castShadow = true;
+          const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.1, 14), darkTrimMat);
+          intake.rotation.x = Math.PI / 2;
+          intake.position.set(sx * 3.1, 0.92, 1.98);
+          container.add(pylon, nacelle, intake);
+        }
+
+        // Tall painted vertical airline tail fin + horizontal tailplanes
+        const vFin = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.5, 2.4), secMat);
+        vFin.position.set(0, 3.65, -fuseLen / 2 - 0.85);
+        vFin.castShadow = true;
+        const hStab = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 1.3), paintMat);
+        hStab.position.set(0, 2.1, -fuseLen / 2 - 1.1);
+        container.add(vFin, hStab);
+
+        // Sturdy tricycle landing gear
+        for (const [gx, gz] of [
+          [0, 4.6],
+          [-2.1, -0.35],
+          [2.1, -0.35],
+        ]) {
+          const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.1, 8), chromeMat);
+          strut.position.set(gx, 0.82, gz);
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.24, 14), tireMat);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(gx, 0.32, gz);
+          container.add(strut, wheel);
+        }
+
+        // Position twin jet exhaust flames behind the two under-wing turbofans!
+        if (this.nitroFlames.length >= 2) {
+          this.nitroFlames[0].position.set(-3.1, 0.92, -0.7);
+          this.nitroFlames[1].position.set(3.1, 0.92, -0.7);
+        }
+
+        this.wheelHubs.forEach((h) => (h.visible = false));
+        this.driverSeatAnchor.position.set(0, 1.78, 4.8);
+        this.catSeatAnchor.position.set(0, 1.85 + fuseRad + 0.02, 0.4);
+        this.bodyGroup.add(container);
+        return;
+      }
+
+      // --- SMALL SINGLE-SEAT PROPELLER AIRPLANE (Маленький одноместный винтовой самолёт!) ---
+      const fuseLen = 4.4;
+      const fuseRad = 0.48;
+      const fuselage = new THREE.Mesh(
+        new THREE.CylinderGeometry(fuseRad * 0.92, fuseRad * 0.65, fuseLen, 16),
+        paintMat,
+      );
+      fuselage.rotation.x = Math.PI / 2;
+      fuselage.position.set(0, 1.08, -0.1);
+      fuselage.castShadow = true;
+      container.add(fuselage);
+
+      const cowling = new THREE.Mesh(new THREE.ConeGeometry(fuseRad * 0.92, 0.95, 16), secMat);
+      cowling.rotation.x = Math.PI / 2;
+      cowling.position.set(0, 1.08, fuseLen / 2 + 0.36);
+      cowling.castShadow = true;
+      container.add(cowling);
+
+      const tailCone = new THREE.Mesh(new THREE.ConeGeometry(fuseRad * 0.65, 1.45, 14), paintMat);
+      tailCone.rotation.x = -Math.PI / 2;
+      tailCone.position.set(0, 1.1, -fuseLen / 2 - 0.78);
+      container.add(tailCone);
+
+      // Single-seat bubble cockpit glass canopy (pilot clearly visible!)
+      const canopy = new THREE.Mesh(new THREE.SphereGeometry(fuseRad * 0.92, 16, 12), glassMat);
+      canopy.scale.set(0.95, 0.85, 1.55);
+      canopy.position.set(0, 1.48, 0.25);
+      container.add(canopy);
+
+      // High-visibility sport prop wings + wing struts + red/green wingtip nav lights
+      const wingSpan = 7.4;
+      const mainWing = new THREE.Mesh(new THREE.BoxGeometry(wingSpan, 0.13, 1.25), paintMat);
+      mainWing.position.set(0, 1.02, 0.42);
+      mainWing.castShadow = true;
+      const wingStripe = new THREE.Mesh(new THREE.BoxGeometry(wingSpan * 0.94, 0.145, 0.24), secMat);
+      wingStripe.position.set(0, 1.02, 0.62);
+      container.add(mainWing, wingStripe);
+
+      for (const sx of [-1, 1]) {
+        const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.48, 0.68), secMat);
+        winglet.position.set(sx * (wingSpan / 2), 1.24, 0.35);
+        winglet.rotation.z = -sx * 0.22;
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), sx < 0 ? navRed : navGreen);
+        beacon.position.set(sx * (wingSpan / 2 + 0.05), 1.04, 0.42);
+        container.add(winglet, beacon);
+      }
+
+      // Tail fin + horizontal stabilizer
+      const tailZ = -fuseLen / 2 - 0.88;
+      const vFin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.42, 1.2), secMat);
+      vFin.position.set(0, 1.85, tailZ);
+      const hStab = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.1, 0.72), paintMat);
+      hStab.position.set(0, 1.24, tailZ - 0.1);
+      container.add(vFin, hStab);
+
+      // Fast-spinning 3-Blade Nose Propeller!
+      this.planePropeller = new THREE.Group();
+      this.planePropeller.position.set(0, 1.08, fuseLen / 2 + 0.86);
+      const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.3, 12), chromeMat);
+      spinner.rotation.x = Math.PI / 2;
+      this.planePropeller.add(spinner);
+      for (let b = 0; b < 3; b++) {
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.55, 0.04), darkTrimMat);
+        blade.rotation.z = (b * Math.PI) / 3;
+        this.planePropeller.add(blade);
+      }
+      container.add(this.planePropeller);
+
+      // Tricycle Landing Gear
+      for (const [gx, gz] of [
+        [0, 1.85],
+        [-1.15, 0.12],
+        [1.15, 0.12],
+      ]) {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.66, 8), chromeMat);
+        strut.position.set(gx, 0.52, gz);
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.15, 14), tireMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(gx, 0.22, gz);
+        container.add(strut, wheel);
+      }
+
+      this.wheelHubs.forEach((h) => (h.visible = false));
+      this.driverSeatAnchor.position.set(0, 1.22, 0.22);
+      this.catSeatAnchor.position.set(0, 1.08 + fuseRad + 0.02, -0.55);
       this.bodyGroup.add(container);
       return;
     }
@@ -551,6 +921,7 @@ export class VehicleEntity {
       container.add(this.heliTailRotor);
 
       this.driverSeatAnchor.position.set(0, 0.95, 0.75);
+      this.catSeatAnchor.position.set(0.42, 1.02, 0.82);
       this.bodyGroup.add(container);
       return;
     }
@@ -623,6 +994,7 @@ export class VehicleEntity {
     const roofCap = new THREE.Mesh(new THREE.BoxGeometry(halfWidth * 1.24, 0.07, bodyLen * 0.28), paintMat);
     roofCap.position.set(0, roofY + 0.02, -0.26);
     container.add(roofCap);
+    this.catSeatAnchor.position.set(0, roofY + 0.055, isPolice ? -0.58 : -0.26);
 
     // 3. Flared Widebody Wheel Arch Fenders (all 4 corners!)
     const fenderGeo = new THREE.CylinderGeometry(this.wheelRadius + 0.15, this.wheelRadius + 0.17, 0.24, 16, 1, false, 0, Math.PI);
@@ -1039,9 +1411,24 @@ export class VehicleEntity {
       fw.rotation.y = steerAngle;
     });
 
-    // Helicopter rotor spin
+    // Bicycle spinning spoked wheels, steering handlebars/fork, spinning pedals & 2-wheel lean!
+    if (this.bikeWheelFront) this.bikeWheelFront.rotation.x += wheelSpinDelta * 1.15;
+    if (this.bikeWheelRear) this.bikeWheelRear.rotation.x += wheelSpinDelta * 1.15;
+    if (this.bikeCrankGroup) this.bikeCrankGroup.rotation.x += wheelSpinDelta * 0.72;
+    if (this.bikeSteerGroup) this.bikeSteerGroup.rotation.y = steerAngle * 1.15;
+
+    if (this.spec.category === 'Motorcycle' || this.spec.category === 'Bicycle') {
+      const targetLean = THREE.MathUtils.clamp(-steerAngle * 0.42, -0.24, 0.24);
+      this.bikeLeanAngle += (targetLean - this.bikeLeanAngle) * Math.min(1, dt * 10);
+      this.bodyGroup.rotation.z = this.bikeLeanAngle;
+    } else {
+      this.bodyGroup.rotation.z = 0;
+    }
+
+    // Helicopter rotor & Airplane propeller spin!
     if (this.heliMainRotor) this.heliMainRotor.rotation.y += dt * 24;
     if (this.heliTailRotor) this.heliTailRotor.rotation.x += dt * 36;
+    if (this.planePropeller) this.planePropeller.rotation.z += dt * (18 + Math.abs(wheelSpinDelta) * 28);
 
     // 2. Headlights & High Beams
     const hlIntensity = lights.headlights ? (lights.highBeams ? 85 : 42) : 0;
@@ -1069,10 +1456,11 @@ export class VehicleEntity {
       }
     }
 
-    // 6. Nitro Exhaust Flames
+    // 6. Nitro Exhaust Flames (no fiery exhaust on bicycles!)
+    const showFlames = lights.boosting && this.spec.category !== 'Bicycle';
     for (const f of this.nitroFlames) {
-      f.visible = lights.boosting;
-      if (lights.boosting) {
+      f.visible = showFlames;
+      if (showFlames) {
         const flicker = 0.8 + Math.random() * 0.55;
         f.scale.set(1, 1, flicker);
       }

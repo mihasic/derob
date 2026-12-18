@@ -30,6 +30,7 @@ const CATEGORY_LABELS: Record<'All' | VehicleCategory, string> = {
   Hypercar: 'Гиперкары',
   Police: 'Спецслужбы',
   Motorcycle: 'Мотоциклы',
+  Bicycle: 'Велосипеды',
   Boat: 'Катера',
   Aircraft: 'Авиация',
 };
@@ -46,6 +47,7 @@ const CATEGORIES: ('All' | VehicleCategory)[] = [
   'Hypercar',
   'Police',
   'Motorcycle',
+  'Bicycle',
   'Boat',
   'Aircraft',
 ];

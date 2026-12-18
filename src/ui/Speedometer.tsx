@@ -8,6 +8,7 @@ import {
   Gauge,
   Lightbulb,
   LogOut,
+  ParkingSquareOff,
   RotateCcw,
   Siren,
 } from 'lucide-react';
@@ -111,10 +112,19 @@ export const Speedometer: React.FC<Props> = ({ engineRef }) => {
         <button
           onClick={() => engineRef.current?.toggleEnterExitVehicle()}
           title="Выйти из машины (F)"
-          className="px-2 py-1 rounded-lg bg-white/10 hover:bg-rose-500/30 text-slate-200 hover:text-rose-200 transition flex items-center gap-1 font-medium"
+          className="px-2 py-1 rounded-lg bg-white/10 hover:bg-amber-500/30 text-slate-200 hover:text-amber-200 transition flex items-center gap-1 font-medium"
         >
           <LogOut className="w-3.5 h-3.5" />
           <span>Выйти</span>
+        </button>
+        <button
+          onClick={() => engineRef.current?.despawnActiveVehicle()}
+          data-testid="speedo-despawn-btn"
+          title="Убрать машину в гараж"
+          className="px-2 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 hover:text-white transition flex items-center gap-1 font-medium"
+        >
+          <ParkingSquareOff className="w-3.5 h-3.5" />
+          <span>Убрать</span>
         </button>
       </div>
 

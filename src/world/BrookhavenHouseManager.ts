@@ -3,8 +3,88 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Vec3Tuple } from '../data/types';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 
-export type BrookhavenHouseStyle = 'modern_villa' | 'cozy_family' | 'agency_bunker';
+export type BrookhavenHouseStyle =
+  | 'modern_villa'
+  | 'cozy_family'
+  | 'canal_townhouse'
+  | 'wooden_chalet'
+  | 'pink_dreamhouse'
+  | 'agency_bunker';
 export type FurnitureId = 'sofa' | 'tv' | 'bed' | 'gaming' | 'arcade' | 'dining';
+
+export interface BrookhavenHousePreset {
+  id: BrookhavenHouseStyle;
+  name: string;
+  emoji: string;
+  subtitle: string;
+  wallColor: string;
+  accentColor: string;
+  roofColor: string;
+  previewBg: string;
+}
+
+export const BROOKHAVEN_HOUSE_CATALOG: BrookhavenHousePreset[] = [
+  {
+    id: 'cozy_family',
+    name: 'Уютный семейный дом',
+    emoji: '🏡',
+    subtitle: 'Тёплый фасад, черепичная крыша, дымоход и ставни',
+    wallColor: '#fff7ed',
+    accentColor: '#b45309',
+    roofColor: '#9a3412',
+    previewBg: 'from-amber-400/30 to-orange-600/30',
+  },
+  {
+    id: 'modern_villa',
+    name: 'Современная вилла',
+    emoji: '🏛️',
+    subtitle: 'Светлый камень, большие окна и тёмная крыша',
+    wallColor: '#f8fafc',
+    accentColor: '#0ea5e9',
+    roofColor: '#3f4c5e',
+    previewBg: 'from-sky-400/30 to-slate-600/30',
+  },
+  {
+    id: 'canal_townhouse',
+    name: 'Домик у канала',
+    emoji: '🌷',
+    subtitle: 'Голландский кирпич, ступенчатая крыша и тюльпаны',
+    wallColor: '#b44c3c',
+    accentColor: '#15803d',
+    roofColor: '#7c2d12',
+    previewBg: 'from-rose-500/30 to-amber-700/30',
+  },
+  {
+    id: 'wooden_chalet',
+    name: 'Деревянный коттедж',
+    emoji: '🌲',
+    subtitle: 'Тёплое дерево, брёвна, зелёная крыша и камин',
+    wallColor: '#d4a373',
+    accentColor: '#1e4d3b',
+    roofColor: '#1e4d3b',
+    previewBg: 'from-emerald-600/30 to-amber-700/30',
+  },
+  {
+    id: 'pink_dreamhouse',
+    name: 'Розовый домик',
+    emoji: '🌸',
+    subtitle: 'Нежно-розовый фасад, белые колонны и цветочки',
+    wallColor: '#fce7f3',
+    accentColor: '#ec4899',
+    roofColor: '#7e5a8c',
+    previewBg: 'from-pink-400/30 to-purple-500/30',
+  },
+  {
+    id: 'agency_bunker',
+    name: 'Секретный штаб',
+    emoji: '🏢',
+    subtitle: 'Тёмный стальной фасад и стильная плоская крыша',
+    wallColor: '#334155',
+    accentColor: '#38bdf8',
+    roofColor: '#0f172a',
+    previewBg: 'from-slate-600/40 to-cyan-600/30',
+  },
+];
 
 export interface BrookhavenHomeState {
   spawned: boolean;
@@ -42,6 +122,8 @@ export const DEFAULT_BROOKHAVEN_HOME: BrookhavenHomeState = {
 };
 
 export const BROOKHAVEN_HOME_PLOT_POS: Vec3Tuple = { x: 42, y: 0.5, z: 108 };
+export const BROOKHAVEN_HOME_PARKING_POS: Vec3Tuple = { x: 42 + 15.2, y: 0.5, z: 108 + 10.2 };
+export const BROOKHAVEN_HOME_PARKING_HEADING = 0;
 
 /**
  * Colorful 2-Floor Enterable Residence (24m x 18m x 9.8m):
@@ -243,8 +325,10 @@ export class BrookhavenHouseManager {
     doorColor: number,
     openAngle: number,
     glassWindow = false,
+    frameColor = 0x334155,
+    woodPanel = false,
   ) {
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+    const frameMat = new THREE.MeshStandardMaterial({ color: frameColor, roughness: 0.55 });
     const leafMat =
       isFront || glassWindow
         ? new THREE.MeshPhysicalMaterial({
@@ -253,17 +337,17 @@ export class BrookhavenHouseManager {
             metalness: 0.15,
             clearcoat: 0.7,
           })
-        : new THREE.MeshStandardMaterial({ color: doorColor, roughness: 0.52 });
-    const handleMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.9, roughness: 0.2 });
+        : new THREE.MeshStandardMaterial({ color: doorColor, roughness: 0.58 });
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.25 });
 
     // Top lintel above doorway (solid collider too so camera & jumps stay clean!)
     const lintelH = Math.max(0.35, storyHeight - doorHeight);
     const lintelY = baseY + doorHeight + lintelH / 2;
     this.addSolidBox(hingeX + doorWidth / 2, lintelY, hingeZ, doorWidth + 0.4, lintelH, 0.42, frameMat);
 
-    // Side posts
+    // Side posts + top casing trim
     for (const ox of [0, doorWidth]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, doorHeight, 0.42), frameMat);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, doorHeight, 0.44), frameMat);
       post.position.set(hingeX + ox, baseY + doorHeight / 2, hingeZ);
       this.houseGroup.add(post);
     }
@@ -277,6 +361,15 @@ export class BrookhavenHouseManager {
     leaf.castShadow = true;
     hingeGroup.add(leaf);
 
+    if (woodPanel) {
+      const panelMat = new THREE.MeshStandardMaterial({ color: 0x855834, roughness: 0.65 });
+      for (const py of [doorHeight * 0.28, doorHeight * 0.68]) {
+        const inset = new THREE.Mesh(new THREE.BoxGeometry(doorWidth * 0.64, doorHeight * 0.28, 0.185), panelMat);
+        inset.position.set(doorWidth / 2, py, 0);
+        hingeGroup.add(inset);
+      }
+    }
+
     if (isFront || glassWindow) {
       const glassPane = new THREE.Mesh(
         new THREE.BoxGeometry(doorWidth * 0.58, doorHeight * 0.46, 0.19),
@@ -288,7 +381,7 @@ export class BrookhavenHouseManager {
 
     // Brass handles on both sides
     for (const hz of [-0.12, 0.12]) {
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.08), handleMat);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.08), handleMat);
       handle.position.set(doorWidth - 0.34, 1.32, hz);
       hingeGroup.add(handle);
     }
@@ -346,6 +439,240 @@ export class BrookhavenHouseManager {
     return tex;
   }
 
+  private makeCozyDoorPlaque(text: string): THREE.CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 384;
+    c.height = 96;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#faf5eb';
+    ctx.fillRect(0, 0, 384, 96);
+    ctx.strokeStyle = '#92400e';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, 372, 84);
+    ctx.fillStyle = '#451a03';
+    ctx.font = '700 36px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 192, 48);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  private addFramedWindow(
+    lx: number,
+    ly: number,
+    lz: number,
+    w: number,
+    h: number,
+    rotY = 0,
+    withCurtains = false,
+    curtainHex = 0xe2d5c3,
+  ) {
+    const g = new THREE.Group();
+    g.position.set(lx, ly, lz);
+    g.rotation.y = rotY;
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+    const paneMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdbeafe,
+      emissive: 0xbae6fd,
+      emissiveIntensity: 0.16,
+      roughness: 0.1,
+      metalness: 0.08,
+      clearcoat: 0.9,
+    });
+
+    // Window pane
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(w - 0.18, h - 0.18, 0.08), paneMat);
+    g.add(pane);
+
+    // Outer white wood frame + windowsill
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.14, 0.18), frameMat);
+    topBar.position.set(0, h / 2, 0);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.12, 0.26), frameMat);
+    sill.position.set(0, -h / 2, 0);
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, h, 0.18), frameMat);
+    leftBar.position.set(-w / 2, 0, 0);
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, h, 0.18), frameMat);
+    rightBar.position.set(w / 2, 0, 0);
+    // Classic residential cross muntins
+    const midV = new THREE.Mesh(new THREE.BoxGeometry(0.08, h - 0.12, 0.12), frameMat);
+    const midH = new THREE.Mesh(new THREE.BoxGeometry(w - 0.12, 0.08, 0.12), frameMat);
+    midH.position.set(0, 0.08, 0);
+    g.add(topBar, sill, leftBar, rightBar, midV, midH);
+
+    // Soft interior curtains on the +Z side of local frame
+    if (withCurtains) {
+      const rodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.5 });
+      const curMat = new THREE.MeshStandardMaterial({ color: curtainHex, roughness: 0.88 });
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, w + 0.85, 8), rodMat);
+      rod.rotation.z = Math.PI / 2;
+      rod.position.set(0, h / 2 + 0.22, 0.14);
+      g.add(rod);
+      for (const sx of [-1, 1]) {
+        const drape = new THREE.Mesh(new THREE.BoxGeometry(0.56, h + 0.55, 0.12), curMat);
+        drape.position.set(sx * (w / 2 + 0.14), -0.05, 0.12);
+        g.add(drape);
+      }
+    }
+
+    this.houseGroup.add(g);
+  }
+
+  private addFramedPainting(
+    lx: number,
+    ly: number,
+    lz: number,
+    w: number,
+    h: number,
+    rotY: number,
+    skyHex: number,
+    hillHex: number,
+    accentHex: number,
+  ) {
+    const g = new THREE.Group();
+    g.position.set(lx, ly, lz);
+    g.rotation.y = rotY;
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.58 }),
+    );
+    const sky = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, 0.095),
+      new THREE.MeshStandardMaterial({ color: skyHex, roughness: 0.7 }),
+    );
+    const hill = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.96, h * 0.38, 0.105),
+      new THREE.MeshStandardMaterial({ color: hillHex, roughness: 0.8 }),
+    );
+    hill.position.set(0, -h * 0.28, 0);
+    const sun = new THREE.Mesh(
+      new THREE.CylinderGeometry(Math.min(w, h) * 0.14, Math.min(w, h) * 0.14, 0.11, 12),
+      new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.5 }),
+    );
+    sun.rotation.x = Math.PI / 2;
+    sun.position.set(w * 0.22, h * 0.18, 0);
+    g.add(frame, sky, hill, sun);
+    this.houseGroup.add(g);
+  }
+
+  private addBookcase(lx: number, baseY: number, lz: number, rotY = 0) {
+    const g = new THREE.Group();
+    g.position.set(lx, baseY, lz);
+    g.rotation.y = rotY;
+    const shelfMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.62 });
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.5, 0.1), shelfMat);
+    back.position.set(0, 1.25, -0.26);
+    g.add(back);
+    for (const sx of [-1.05, 1.05]) {
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.5, 0.58), shelfMat);
+      side.position.set(sx, 1.25, 0);
+      g.add(side);
+    }
+    const bookPalette = [0xdc2626, 0x2563eb, 0x16a34a, 0xd97706, 0x7c3aed, 0x0d9488];
+    for (let row = 0; row < 4; row++) {
+      const sy = 0.2 + row * 0.72;
+      const plank = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.56), shelfMat);
+      plank.position.set(0, sy, 0);
+      g.add(plank);
+      if (row < 3) {
+        for (let b = 0; b < 6; b++) {
+          const bh = 0.36 + ((row + b) % 3) * 0.07;
+          const book = new THREE.Mesh(
+            new THREE.BoxGeometry(0.22, bh, 0.36),
+            new THREE.MeshStandardMaterial({ color: bookPalette[(row * 5 + b) % bookPalette.length], roughness: 0.7 }),
+          );
+          book.position.set(-0.78 + b * 0.31, sy + 0.04 + bh / 2, 0.02);
+          g.add(book);
+        }
+      }
+    }
+    this.houseGroup.add(g);
+  }
+
+  private addPottedPlant(lx: number, baseY: number, lz: number, scale = 1.0) {
+    const g = new THREE.Group();
+    g.position.set(lx, baseY, lz);
+    g.scale.setScalar(scale);
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.26, 0.62, 10),
+      new THREE.MeshStandardMaterial({ color: 0xc26d48, roughness: 0.72 }),
+    );
+    pot.position.y = 0.31;
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.07, 0.7, 6),
+      new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.8 }),
+    );
+    stem.position.y = 0.82;
+    const foliage1 = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.58),
+      new THREE.MeshStandardMaterial({ color: 0x2f855a, roughness: 0.8 }),
+    );
+    foliage1.position.set(0, 1.25, 0);
+    const foliage2 = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.4),
+      new THREE.MeshStandardMaterial({ color: 0x38a169, roughness: 0.78 }),
+    );
+    foliage2.position.set(0.24, 1.5, 0.1);
+    g.add(pot, stem, foliage1, foliage2);
+    this.houseGroup.add(g);
+  }
+
+  private addCozyBed(
+    lx: number,
+    baseY: number,
+    lz: number,
+    bedW: number,
+    bedL: number,
+    duvetHex: number,
+    pillowHex = 0xffffff,
+  ) {
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 });
+    const sheetMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.82 });
+    const duvetMat = new THREE.MeshStandardMaterial({ color: duvetHex, roughness: 0.84 });
+    const pillowMat = new THREE.MeshStandardMaterial({ color: pillowHex, roughness: 0.85 });
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.44, bedL), woodMat);
+    frame.position.set(lx, baseY + 0.22, lz);
+    const headboard = new THREE.Mesh(new THREE.BoxGeometry(bedW + 0.14, 1.55, 0.22), woodMat);
+    headboard.position.set(lx, baseY + 0.82, lz - bedL / 2 + 0.08);
+    const mattress = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.16, 0.34, bedL - 0.18), sheetMat);
+    mattress.position.set(lx, baseY + 0.56, lz);
+    const duvet = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.08, 0.22, bedL * 0.68), duvetMat);
+    duvet.position.set(lx, baseY + 0.66, lz + bedL * 0.13);
+    this.houseGroup.add(frame, headboard, mattress, duvet);
+
+    const pillowCount = bedW >= 3.2 ? 2 : 1;
+    const pW = pillowCount === 2 ? bedW * 0.36 : bedW * 0.64;
+    for (let i = 0; i < pillowCount; i++) {
+      const px = pillowCount === 2 ? lx + (i === 0 ? -bedW * 0.22 : bedW * 0.22) : lx;
+      const pillow = new THREE.Mesh(new THREE.BoxGeometry(pW, 0.22, 0.66), pillowMat);
+      pillow.position.set(px, baseY + 0.82, lz - bedL / 2 + 0.62);
+      this.houseGroup.add(pillow);
+    }
+  }
+
+  private addBedsideTable(lx: number, baseY: number, lz: number) {
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 });
+    const knobMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.25 });
+    const table = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.72, 0.78), woodMat);
+    table.position.set(lx, baseY + 0.36, lz);
+    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.08), knobMat);
+    knob.position.set(lx, baseY + 0.46, lz + 0.41);
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.15, 0.22, 10),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 }),
+    );
+    base.position.set(lx, baseY + 0.83, lz);
+    const shade = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.26, 0.32, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.65, roughness: 0.7 }),
+    );
+    shade.position.set(lx, baseY + 1.08, lz);
+    this.houseGroup.add(table, knob, base, shade);
+  }
+
   private rebuildHouse(state: BrookhavenHomeState) {
     this.houseGroup.clear();
     this.clearPhysicsBodies();
@@ -385,15 +712,12 @@ export class BrookhavenHouseManager {
     const woodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.62 });
     const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.6 });
 
-    // Distinct vibrant painted wall materials for each room!
-    const tealWallMat = new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.65 });
-    const mintWallMat = new THREE.MeshStandardMaterial({ color: 0x34d399, roughness: 0.65 });
+    // Distinct painted wall materials (Floor 1 vibrant rooms + Floor 2 warm normal residential home!)
     const indigoWallMat = new THREE.MeshStandardMaterial({ color: 0x6366f1, roughness: 0.65 });
     const aquaWallMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.58 });
     const coralWallMat = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.65 });
-    const goldWallMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.65 });
-    const purpleWallMat = new THREE.MeshStandardMaterial({ color: 0x7c3aed, roughness: 0.65 });
-    const sunsetWallMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.65 });
+    const f2HallWallMat = new THREE.MeshStandardMaterial({ color: 0xf5efe6, roughness: 0.72 });
+    const baseboardMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
     const slabMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
 
     const w = 24;
@@ -404,21 +728,53 @@ export class BrookhavenHouseManager {
     const f2H = 4.6;
     const totalH = f2Y + f2H; // 9.6m tall two-story home!
 
-    // --- YARD, PORCH & FLOOR 1 ROOM FLOORING ---
+    // --- YARD, PORCH, HOME DRIVEWAY PARKING & FLOOR 1 ROOM FLOORING ---
     const yard = new THREE.Mesh(
-      new THREE.PlaneGeometry(w + 10, d + 12),
+      new THREE.PlaneGeometry(w + 15, d + 12),
       new THREE.MeshStandardMaterial({ color: 0x4d7c4f, roughness: 0.9 }),
     );
     yard.rotation.x = -Math.PI / 2;
-    yard.position.set(0, 0.03, 1);
+    yard.position.set(2.2, 0.03, 1);
     this.houseGroup.add(yard);
 
+    // Dedicated Home Driveway Parking Pad right next to the house (for the player's chosen car!)
+    const drivewayPad = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 0.08, 9.2),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.85 }),
+    );
+    drivewayPad.position.set(15.2, 0.04, 10.2);
+    drivewayPad.receiveShadow = true;
+    this.houseGroup.add(drivewayPad);
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.6 });
+    for (const sx of [-2.2, 2.2]) {
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 7.6), stripeMat);
+      line.position.set(15.2 + sx, 0.05, 10.2);
+      this.houseGroup.add(line);
+    }
+
     const porch = new THREE.Mesh(
-      new THREE.BoxGeometry(7.2, 0.16, 4.4),
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 }),
+      new THREE.BoxGeometry(7.6, 0.16, 4.4),
+      new THREE.MeshStandardMaterial({
+        color: state.style === 'wooden_chalet' ? 0x92400e : state.style === 'agency_bunker' ? 0x475569 : 0xe2e8f0,
+        roughness: 0.7,
+      }),
     );
     porch.position.set(0, 0.08, d / 2 + 2.2);
     this.houseGroup.add(porch);
+
+    // Porch decorative columns for cozy / dreamhouse / chalet styles!
+    if (state.style === 'cozy_family' || state.style === 'pink_dreamhouse' || state.style === 'wooden_chalet') {
+      const colMat = new THREE.MeshStandardMaterial({
+        color: state.style === 'wooden_chalet' ? 0x5c3a21 : 0xf8fafc,
+        roughness: 0.55,
+      });
+      for (const px of [-3.4, 3.4]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, f1H, 0.32), colMat);
+        col.position.set(px, f1H / 2, d / 2 + 3.5);
+        col.castShadow = true;
+        this.houseGroup.add(col);
+      }
+    }
 
     // Floor 1 distinct room floors
     const addFloorTile = (lx: number, ly: number, lz: number, fw: number, fd: number, hex: number) => {
@@ -442,35 +798,95 @@ export class BrookhavenHouseManager {
     this.addSolidBox(-w / 2, totalH / 2, 0, 0.5, totalH, d, wallMat);        // Left
     this.addSolidBox(w / 2, totalH / 2, 0, 0.5, totalH, d, wallMat);         // Right
 
-    // Colorful Exterior Facade Bands & Trim!
-    const trimBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.45, d + 0.6), accentMat);
+    // Exterior cornice band between Floor 1 and Floor 2 (clean residential trim)
+    const corniceMat = new THREE.MeshStandardMaterial({
+      color: state.style === 'wooden_chalet' ? 0x5c3a21 : state.style === 'agency_bunker' ? 0x1e293b : 0xf1f5f9,
+      roughness: 0.5,
+    });
+    const trimBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.36, d + 0.55), corniceMat);
     trimBand.position.set(0, f2Y - 0.1, 0);
     this.houseGroup.add(trimBand);
 
+    // Wooden Chalet corner timber beams!
+    if (state.style === 'wooden_chalet') {
+      const beamMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.72 });
+      for (const cx of [-w / 2 - 0.12, w / 2 + 0.12]) {
+        for (const cz of [-d / 2 - 0.12, d / 2 + 0.12]) {
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(0.45, totalH, 0.45), beamMat);
+          beam.position.set(cx, totalH / 2, cz);
+          this.houseGroup.add(beam);
+        }
+      }
+    }
+
     // Front wall — Floor 1 flanking 3.6m Front Entrance Door (x: -1.8..+1.8)
-    this.addSolidBox(-6.9, f1H / 2, d / 2, 10.2, f1H, 0.45, tealWallMat);
-    this.addSolidBox(6.9, f1H / 2, d / 2, 10.2, f1H, 0.45, mintWallMat);
-    // Decorative front panoramic windows on Floor 1
-    this.addAccentPanel(-6.9, 2.6, d / 2 + 0.24, 5.4, 2.4, 0.06, 0xbae6fd);
-    this.addAccentPanel(6.9, 2.6, d / 2 + 0.24, 5.4, 2.4, 0.06, 0xbae6fd);
+    // Uses chosen house wallMat so picking ANY house transforms the entire exterior coherently!
+    this.addSolidBox(-6.9, f1H / 2, d / 2, 10.2, f1H, 0.45, wallMat);
+    this.addSolidBox(6.9, f1H / 2, d / 2, 10.2, f1H, 0.45, wallMat);
+    // Framed residential front windows on Floor 1
+    this.addFramedWindow(-6.9, 2.55, d / 2 + 0.24, 4.6, 2.1, 0, false);
+    this.addFramedWindow(6.9, 2.55, d / 2 + 0.24, 4.6, 2.1, 0, false);
 
-    // Front wall — Floor 2 flanking 3.2m Balcony Glass Door (x: -1.6..+1.6)
-    this.addSolidBox(-6.8, f2Y + f2H / 2, d / 2, 10.4, f2H, 0.45, goldWallMat);
-    this.addSolidBox(6.8, f2Y + f2H / 2, d / 2, 10.4, f2H, 0.45, sunsetWallMat);
-    this.addAccentPanel(-6.8, f2Y + 2.3, d / 2 + 0.24, 5.6, 2.4, 0.06, 0xbae6fd);
-    this.addAccentPanel(6.8, f2Y + 2.3, d / 2 + 0.24, 5.6, 2.4, 0.06, 0xbae6fd);
+    // Optional charming window shutters & flower boxes on Cozy / Canal / Pink Dreamhouse!
+    if (state.style === 'cozy_family' || state.style === 'canal_townhouse' || state.style === 'pink_dreamhouse') {
+      const shutterColor =
+        state.style === 'canal_townhouse' ? 0x14532d : state.style === 'pink_dreamhouse' ? 0xf9a8d4 : 0x78350f;
+      const shutterMat = new THREE.MeshStandardMaterial({ color: shutterColor, roughness: 0.6 });
+      const flowerColors =
+        state.style === 'pink_dreamhouse' ? [0xf472b6, 0xfbcfe8, 0xfef08a] : [0xef4444, 0xfacc15, 0xec4899];
+      for (const [wx, wy] of [
+        [-6.9, 2.55],
+        [6.9, 2.55],
+        [-6.8, f2Y + 2.35],
+        [6.8, f2Y + 2.35],
+      ]) {
+        for (const sx of [-2.55, 2.55]) {
+          const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.1, 0.08), shutterMat);
+          shutter.position.set(wx + sx, wy, d / 2 + 0.28);
+          this.houseGroup.add(shutter);
+        }
+        const box = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.34, 0.36), woodMat);
+        box.position.set(wx, wy - 1.24, d / 2 + 0.4);
+        this.houseGroup.add(box);
+        for (let fi = -2; fi <= 2; fi++) {
+          const bloom = new THREE.Mesh(
+            new THREE.DodecahedronGeometry(0.18),
+            new THREE.MeshStandardMaterial({ color: flowerColors[(fi + 4) % flowerColors.length], roughness: 0.7 }),
+          );
+          bloom.position.set(wx + fi * 0.58, wy - 0.98, d / 2 + 0.42);
+          this.houseGroup.add(bloom);
+        }
+      }
+    }
 
-    // Exterior house sign above entrance
+    // Front wall — Floor 2 flanking 3.2m Balcony Glass Door (x: -1.6..+1.6) — cohesive normal house facade!
+    this.addSolidBox(-6.8, f2Y + f2H / 2, d / 2, 10.4, f2H, 0.45, wallMat);
+    this.addSolidBox(6.8, f2Y + f2H / 2, d / 2, 10.4, f2H, 0.45, wallMat);
+    // Framed multi-pane windows on Floor 2 front wall (exterior + interior with curtains!)
+    this.addFramedWindow(-6.8, f2Y + 2.35, d / 2 + 0.24, 4.2, 2.1, 0, false);
+    this.addFramedWindow(6.8, f2Y + 2.35, d / 2 + 0.24, 4.2, 2.1, 0, false);
+    this.addFramedWindow(-6.8, f2Y + 2.35, d / 2 - 0.24, 4.2, 2.1, Math.PI, true, 0xd6c7b2);
+    this.addFramedWindow(6.8, f2Y + 2.35, d / 2 - 0.24, 4.2, 2.1, Math.PI, true, 0xd6c7b2);
+
+    // Framed residential side windows on Floor 2 (both outside and inside the bedrooms!)
+    this.addFramedWindow(-w / 2 - 0.25, f2Y + 2.35, -4.5, 3.6, 2.0, -Math.PI / 2, false);
+    this.addFramedWindow(-w / 2 + 0.28, f2Y + 2.35, -4.5, 3.6, 2.0, Math.PI / 2, true, 0xbfd7ea);
+    this.addFramedWindow(w / 2 + 0.25, f2Y + 2.35, -4.5, 3.6, 2.0, Math.PI / 2, false);
+    this.addFramedWindow(w / 2 - 0.28, f2Y + 2.35, -4.5, 3.6, 2.0, -Math.PI / 2, true, 0xd8d0c3);
+
+    // Exterior house sign above entrance showing chosen house name!
+    const presetInfo = BROOKHAVEN_HOUSE_CATALOG.find((p) => p.id === state.style);
     const homeSign = new THREE.Mesh(
-      new THREE.BoxGeometry(6.8, 1.1, 0.25),
-      new THREE.MeshStandardMaterial({ map: this.makeRoomSign('МОЙ ДОМ · 2 ЭТАЖА', '#f59e0b') }),
+      new THREE.BoxGeometry(6.8, 1.0, 0.22),
+      new THREE.MeshStandardMaterial({ map: this.makeCozyDoorPlaque(presetInfo?.name ?? 'Мой дом') }),
     );
-    homeSign.position.set(0, f2Y - 0.15, d / 2 + 0.4);
+    homeSign.position.set(0, f2Y - 0.12, d / 2 + 0.4);
     this.houseGroup.add(homeSign);
 
-    // --- COLORFUL INTERIOR ACCENT LININGS ON OUTER WALLS ---
-    // Floor 1: Living Room (Left wall: vibrant teal), Kitchen (Right wall: fresh mint),
-    // Gaming Room (Back-Left: indigo), Bathroom (Back-Center: aqua), Bedroom 1 (Back-Right: coral)
+    // --- INTERIOR WALL LININGS ON OUTER WALLS ---
+    // Floor 1: Living Room (warm teal), Kitchen (fresh mint), Gaming (indigo), Bathroom (aqua), Bedroom 1 (coral)
+    this.addAccentPanel(-6.9, f1H / 2, d / 2 - 0.24, 10.0, f1H - 0.2, 0.06, 0x14b8a6);
+    this.addAccentPanel(6.9, f1H / 2, d / 2 - 0.24, 10.0, f1H - 0.2, 0.06, 0x34d399);
     this.addAccentPanel(-11.72, f1H / 2, 4.5, 0.08, f1H - 0.3, 8.8, 0x0d9488);
     this.addAccentPanel(11.72, f1H / 2, 4.5, 0.08, f1H - 0.3, 8.8, 0x10b981);
     this.addAccentPanel(-8.25, f1H / 2, -8.72, 7.2, f1H - 0.3, 0.08, 0x4f46e5);
@@ -479,15 +895,24 @@ export class BrookhavenHouseManager {
     this.addAccentPanel(6.5, f1H / 2, -8.72, 10.6, f1H - 0.3, 0.08, 0xf43f5e);
     this.addAccentPanel(11.72, f1H / 2, -4.5, 0.08, f1H - 0.3, 8.6, 0xfb7185);
 
-    // Floor 2: Upper Hall (sunny gold), Home Cinema (rich violet), Master Suite (warm sunset orange)
-    this.addAccentPanel(-11.72, f2Y + f2H / 2, 4.5, 0.08, f2H - 0.3, 8.8, 0xf59e0b);
-    this.addAccentPanel(-6.0, f2Y + f2H / 2, -8.72, 11.6, f2H - 0.3, 0.08, 0x6d28d9);
-    this.addAccentPanel(-11.72, f2Y + f2H / 2, -4.5, 0.08, f2H - 0.3, 8.6, 0x7c3aed);
-    this.addAccentPanel(6.0, f2Y + f2H / 2, -8.72, 11.6, f2H - 0.3, 0.08, 0xea580c);
-    this.addAccentPanel(11.72, f2Y + f2H / 2, -4.5, 0.08, f2H - 0.3, 8.6, 0xfb923c);
+    // Floor 2: Calm, cozy normal house plaster walls (warm ivory hallway, soft sky-cream kids room, warm linen & sage master bedroom)
+    this.addAccentPanel(-11.72, f2Y + f2H / 2, 4.5, 0.08, f2H - 0.1, 8.8, 0xf5efe6);
+    this.addAccentPanel(11.72, f2Y + f2H / 2, 4.5, 0.08, f2H - 0.1, 8.8, 0xf5efe6);
+    this.addAccentPanel(-6.0, f2Y + f2H / 2, -8.72, 11.6, f2H - 0.1, 0.08, 0xe8f1f8);
+    this.addAccentPanel(-11.72, f2Y + f2H / 2, -4.5, 0.08, f2H - 0.1, 8.6, 0xe8f1f8);
+    this.addAccentPanel(6.0, f2Y + f2H / 2, -8.72, 11.6, f2H - 0.1, 0.08, 0xdde7dc);
+    this.addAccentPanel(11.72, f2Y + f2H / 2, -4.5, 0.08, f2H - 0.1, 8.6, 0xf3ebe1);
 
     // --- FLOOR 1 FRONT DOOR & 3 INTERIOR ROOM DOORS ---
-    this.addInteractiveDoor('front', 'Входная дверь', true, -1.8, f1Y, d / 2, 3.6, 3.8, f1H, 0x0f172a, -1.85, true);
+    const frontDoorColor =
+      state.style === 'canal_townhouse'
+        ? 0x14532d
+        : state.style === 'cozy_family' || state.style === 'wooden_chalet'
+          ? 0x78350f
+          : state.style === 'pink_dreamhouse'
+            ? 0xdb2777
+            : 0x0f172a;
+    this.addInteractiveDoor('front', 'Входная дверь', true, -1.8, f1Y, d / 2, 3.6, 3.8, f1H, frontDoorColor, -1.85, true);
 
     // Floor 1 partition walls (y: 0..f1H)
     this.addSolidBox(-4.5, f1H / 2, -4.5, 0.38, f1H, 9.0, indigoWallMat);
@@ -523,24 +948,25 @@ export class BrookhavenHouseManager {
       this.houseGroup.add(plaque);
     }
 
-    // --- FLOOR 2 SOLID WALKABLE SLAB (with right-side stairwell cutout x: 9.0..12.0, z: 0.4..9.0!) ---
+    // --- FLOOR 2 SOLID WALKABLE SLAB (with spacious landing at top of stairs z: 0..1.9!) ---
     // Main slab covering x: -12..+9.0 (width 21), z: -9..+9 (depth 18)
     this.addSolidBox(-1.5, f2Y - 0.18, 0, 21.0, 0.36, 18.0, slabMat);
-    // Back-right landing behind stairwell covering x: +9.0..+12.0 (width 3), z: -9..+0.4 (depth 9.4)
-    this.addSolidBox(10.5, f2Y - 0.18, -4.3, 3.0, 0.36, 9.4, slabMat);
+    // Back-right slab + spacious top stair landing covering x: +9.0..+12.0 (width 3), z: -9..+1.9 (depth 10.9)
+    this.addSolidBox(10.5, f2Y - 0.18, -3.55, 3.0, 0.36, 10.9, slabMat);
 
-    // Floor 2 decorative colorful room carpets/flooring
-    addFloorTile(-1.5, f2Y + 0.02, 4.5, 20.6, 8.6, 0xfef9c3); // Upper Hall warm cream-gold
-    addFloorTile(-6.0, f2Y + 0.02, -4.5, 11.6, 8.6, 0x3b0764); // Home Cinema plush dark violet
-    addFloorTile(6.0, f2Y + 0.02, -4.5, 11.6, 8.6, 0xffedd5);  // Master Suite warm sand
+    // Floor 2 warm natural oak hardwood flooring throughout (like a real cozy home!)
+    addFloorTile(-1.5, f2Y + 0.02, 4.5, 20.6, 8.8, 0xd4b28c); // Upper Hall natural oak
+    addFloorTile(10.4, f2Y + 0.02, 0.95, 2.8, 1.9, 0xd4b28c); // Top stair landing oak
+    addFloorTile(-6.0, f2Y + 0.02, -4.5, 11.6, 8.6, 0xcba67e); // Kids / Guest Room warm oak
+    addFloorTile(6.0, f2Y + 0.02, -4.5, 11.6, 8.6, 0xc9a47b);  // Master Bedroom warm oak
 
-    // --- GRAND WALKABLE STAIRCASE FROM FLOOR 1 TO FLOOR 2 (x: +9.2..+11.7, z: +7.6 -> +0.4) ---
-    const stairStartZ = 7.6;
-    const stairEndZ = 0.4;
+    // --- GRAND WALKABLE STAIRCASE FROM FLOOR 1 TO FLOOR 2 (x: +9.2..+11.7, z: +7.9 -> +1.9) ---
+    const stairStartZ = 7.9;
+    const stairEndZ = 1.9;
     const stairRise = f2Y - 0.22; // 4.78m
-    const stairRun = stairStartZ - stairEndZ; // 7.2m
+    const stairRun = stairStartZ - stairEndZ; // 6.0m
     const stairLen = Math.hypot(stairRise, stairRun);
-    const stairSlope = Math.atan2(stairRise, stairRun); // ~0.586 rad (33.5 deg, super smooth walk!)
+    const stairSlope = Math.atan2(stairRise, stairRun); // ~0.67 rad (38.5 deg, well under 50 deg climb max!)
 
     // Smooth solid ramp collider underneath visible wooden steps for silk-smooth walking up & down!
     const rampCenterY = 0.22 + stairRise / 2 - 0.18;
@@ -559,94 +985,220 @@ export class BrookhavenHouseManager {
       ),
     );
 
-    // Visual wooden stair treads + turquoise riser accents
+    // Visual wooden stair treads + crisp white risers
     const stepCount = 16;
     for (let i = 0; i < stepCount; i++) {
       const frac = (i + 0.5) / stepCount;
       const sy = 0.22 + frac * stairRise;
       const sz = stairStartZ - frac * stairRun;
-      const tread = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 0.52), woodMat);
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 0.44), woodMat);
       tread.position.set(10.45, sy, sz);
       tread.castShadow = true;
       tread.receiveShadow = true;
       this.houseGroup.add(tread);
     }
 
-    // Staircase side stringer + handrail
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, stairLen), chromeMat);
+    // Wooden staircase handrail + posts
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, stairLen), woodMat);
     rail.position.set(9.18, 0.22 + stairRise / 2 + 0.95, rampCenterZ);
     rail.rotation.x = stairSlope;
     this.houseGroup.add(rail);
 
-    // Stairwell glass safety barrier on Floor 2 (prevents walking off the edge!)
-    this.addSolidBox(9.05, f2Y + 0.65, 4.7, 0.14, 1.3, 8.6, glassMat);
+    // Floor 2 wooden stairwell balustrade (z: 2.05..8.85, leaving a wide 1.85m open walkway at the top of the stairs!)
+    this.addSolidBox(9.05, f2Y + 0.6, 5.45, 0.16, 1.2, 6.8, new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.01 }));
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 6.9), woodMat);
+    topRail.position.set(9.05, f2Y + 1.15, 5.45);
+    const botRail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 6.9), baseboardMat);
+    botRail.position.set(9.05, f2Y + 0.12, 5.45);
+    this.houseGroup.add(topRail, botRail);
+    for (let bz = 2.1; bz <= 8.85; bz += 0.48) {
+      const isPost = bz <= 2.15 || bz >= 8.7;
+      const baluster = new THREE.Mesh(
+        new THREE.BoxGeometry(isPost ? 0.16 : 0.06, isPost ? 1.22 : 1.04, isPost ? 0.16 : 0.06),
+        isPost ? woodMat : baseboardMat,
+      );
+      baluster.position.set(9.05, f2Y + (isPost ? 0.62 : 0.64), bz);
+      this.houseGroup.add(baluster);
+    }
 
     // Staircase sign on Floor 1
     const stairSign = new THREE.Mesh(
       new THREE.BoxGeometry(2.3, 0.55, 0.12),
       new THREE.MeshStandardMaterial({ map: this.makeRoomSign('2 ЭТАЖ ↑', '#fbbf24') }),
     );
-    stairSign.position.set(10.45, 3.8, 7.9);
+    stairSign.position.set(10.45, 3.8, 8.2);
     this.houseGroup.add(stairSign);
 
     // --- FLOOR 2 OUTDOOR BALCONY (x: -9..+9, z: +9..+12.8) ---
     this.addSolidBox(0, f2Y - 0.18, d / 2 + 1.9, 18.0, 0.36, 3.8, slabMat);
-    // Glass balcony railings
-    this.addSolidBox(0, f2Y + 0.65, d / 2 + 3.7, 18.0, 1.3, 0.16, glassMat);
-    this.addSolidBox(-8.92, f2Y + 0.65, d / 2 + 1.9, 0.16, 1.3, 3.6, glassMat);
-    this.addSolidBox(8.92, f2Y + 0.65, d / 2 + 1.9, 0.16, 1.3, 3.6, glassMat);
-    // Balcony lounge chairs & colorful planter
+    addFloorTile(0, f2Y + 0.02, d / 2 + 1.9, 17.6, 3.5, 0xb88b5a); // Warm timber balcony deck
+    // Glass + wooden handrail balcony railings
+    this.addSolidBox(0, f2Y + 0.6, d / 2 + 3.7, 18.0, 1.2, 0.14, glassMat);
+    this.addSolidBox(-8.92, f2Y + 0.6, d / 2 + 1.9, 0.14, 1.2, 3.6, glassMat);
+    this.addSolidBox(8.92, f2Y + 0.6, d / 2 + 1.9, 0.14, 1.2, 3.6, glassMat);
+    const balcTopFront = new THREE.Mesh(new THREE.BoxGeometry(18.1, 0.1, 0.22), woodMat);
+    balcTopFront.position.set(0, f2Y + 1.22, d / 2 + 3.7);
+    const balcTopL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 3.7), woodMat);
+    balcTopL.position.set(-8.92, f2Y + 1.22, d / 2 + 1.9);
+    const balcTopR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 3.7), woodMat);
+    balcTopR.position.set(8.92, f2Y + 1.22, d / 2 + 1.9);
+    this.houseGroup.add(balcTopFront, balcTopL, balcTopR);
+    // Cozy patio chairs, bistro table & flower planters on balcony
     for (const bx of [-5.2, 5.2]) {
-      const chair = new THREE.Mesh(
-        new THREE.BoxGeometry(1.4, 0.75, 1.8),
-        new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.7 }),
+      const chairBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.55, 1.15), woodMat);
+      chairBase.position.set(bx, f2Y + 0.32, d / 2 + 2.0);
+      const cushion = new THREE.Mesh(
+        new THREE.BoxGeometry(1.0, 0.18, 1.0),
+        new THREE.MeshStandardMaterial({ color: 0xf5efe6, roughness: 0.85 }),
       );
-      chair.position.set(bx, f2Y + 0.38, d / 2 + 2.0);
-      this.houseGroup.add(chair);
+      cushion.position.set(bx, f2Y + 0.66, d / 2 + 2.0);
+      const chairBack = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.18), woodMat);
+      chairBack.position.set(bx, f2Y + 0.88, d / 2 + 1.48);
+      this.houseGroup.add(chairBase, cushion, chairBack);
+    }
+    const bistroTop = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.08, 16), woodMat);
+    bistroTop.position.set(3.4, f2Y + 0.78, d / 2 + 2.1);
+    const bistroLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.72, 10), darkWoodMat);
+    bistroLeg.position.set(3.4, f2Y + 0.4, d / 2 + 2.1);
+    this.houseGroup.add(bistroTop, bistroLeg);
+    this.addPottedPlant(-7.8, f2Y + 0.05, d / 2 + 2.9, 0.85);
+    this.addPottedPlant(7.8, f2Y + 0.05, d / 2 + 2.9, 0.85);
+
+    // --- FLOOR 2 ROOMS & 3 NORMAL RESIDENTIAL WOODEN/GLASS DOORS ---
+    this.addInteractiveDoor('balcony', 'Дверь на балкон', false, -1.6, f2Y, d / 2, 3.2, 3.4, f2H, 0xf8fafc, -1.75, true, 0xf1f5f9);
+
+    // Divider wall between Kids/Guest Bedroom (x: -12..0) and Master Bedroom (x: 0..+12)
+    this.addSolidBox(0, f2Y + f2H / 2, -4.5, 0.38, f2H, 9.0, f2HallWallMat);
+
+    // Floor 2 hallway partition wall (warm ivory with crisp white door frames & natural wooden panel doors!)
+    this.addSolidBox(-9.6, f2Y + f2H / 2, 0, 4.8, f2H, 0.38, f2HallWallMat);
+    this.addSolidBox(-2.4, f2Y + f2H / 2, 0, 4.8, f2H, 0.38, f2HallWallMat);
+    this.addInteractiveDoor('cinema', 'Дверь в детскую', false, -7.2, f2Y, 0, 2.4, 3.3, f2H, 0xb07d52, -1.75, false, 0xf8fafc, true);
+
+    this.addSolidBox(1.5, f2Y + f2H / 2, 0, 3.0, f2H, 0.38, f2HallWallMat);
+    this.addSolidBox(8.7, f2Y + f2H / 2, 0, 6.6, f2H, 0.38, f2HallWallMat);
+    this.addInteractiveDoor('suite', 'Дверь в спальню', false, 3.0, f2Y, 0, 2.4, 3.3, f2H, 0xb07d52, -1.75, false, 0xf8fafc, true);
+
+    // Inner room side wall linings on z = -0.22 so each bedroom has its own cozy color inside
+    this.addAccentPanel(-9.6, f2Y + f2H / 2, -0.22, 4.7, f2H - 0.1, 0.05, 0xe8f1f8);
+    this.addAccentPanel(-2.4, f2Y + f2H / 2, -0.22, 4.7, f2H - 0.1, 0.05, 0xe8f1f8);
+    this.addAccentPanel(1.5, f2Y + f2H / 2, -0.22, 2.9, f2H - 0.1, 0.05, 0xf3ebe1);
+    this.addAccentPanel(8.7, f2Y + f2H / 2, -0.22, 6.5, f2H - 0.1, 0.05, 0xf3ebe1);
+
+    // Crisp white baseboards (плинтусы) along Floor 2 hallway walls for authentic normal-home finish!
+    const baseboards: [number, number, number, number][] = [
+      [-9.6, 0.22, 4.6, 0.08],
+      [-0.9, 0.22, 7.6, 0.08],
+      [8.7, 0.22, 6.4, 0.08],
+      [-11.68, 4.5, 0.08, 8.7],
+      [-6.8, 8.74, 10.2, 0.08],
+      [5.3, 8.74, 7.4, 0.08],
+    ];
+    for (const [bx, bz, bw, bd] of baseboards) {
+      const bb = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.2, bd), baseboardMat);
+      bb.position.set(bx, f2Y + 0.22, bz);
+      this.houseGroup.add(bb);
     }
 
-    // --- FLOOR 2 ROOMS & 3 OPENABLE DOORS ---
-    this.addInteractiveDoor('balcony', 'Дверь на балкон', false, -1.6, f2Y, d / 2, 3.2, 3.5, f2H, 0x0284c7, -1.75, true);
-
-    // Divider wall between Home Cinema (x: -12..0) and Master Suite (x: 0..+12)
-    this.addSolidBox(0, f2Y + f2H / 2, -4.5, 0.38, f2H, 9.0, purpleWallMat);
-
-    // Home Cinema front wall (z = 0, doorway x: -7.2..-4.8)
-    this.addSolidBox(-9.6, f2Y + f2H / 2, 0, 4.8, f2H, 0.38, purpleWallMat);
-    this.addSolidBox(-2.4, f2Y + f2H / 2, 0, 4.8, f2H, 0.38, purpleWallMat);
-    this.addInteractiveDoor('cinema', 'Дверь в кинотеатр', false, -7.2, f2Y, 0, 2.4, 3.4, f2H, 0x7c3aed, -1.75);
-
-    // Master Suite front wall (z = 0, doorway x: +3.0..+5.4)
-    this.addSolidBox(1.5, f2Y + f2H / 2, 0, 3.0, f2H, 0.38, sunsetWallMat);
-    this.addSolidBox(8.7, f2Y + f2H / 2, 0, 6.6, f2H, 0.38, sunsetWallMat);
-    this.addInteractiveDoor('suite', 'Дверь в люкс', false, 3.0, f2Y, 0, 2.4, 3.4, f2H, 0xea580c, -1.75);
-
-    // Floor 2 room plaques
-    const f2Signs: [string, number, string][] = [
-      ['КИНОТЕАТР', -6.0, '#c084fc'],
-      ['ЛЮКС', 4.2, '#fb923c'],
+    // Subtle, tasteful wooden residential door plaques on Floor 2
+    const f2Signs: [string, number][] = [
+      ['Детская', -6.0],
+      ['Спальня', 4.2],
     ];
-    for (const [label, rx, border] of f2Signs) {
+    for (const [label, rx] of f2Signs) {
       const plaque = new THREE.Mesh(
-        new THREE.BoxGeometry(2.8, 0.58, 0.12),
-        new THREE.MeshStandardMaterial({ map: this.makeRoomSign(label, border) }),
+        new THREE.BoxGeometry(1.55, 0.36, 0.08),
+        new THREE.MeshStandardMaterial({ map: this.makeCozyDoorPlaque(label) }),
       );
-      plaque.position.set(rx, f2Y + 4.0, 0.28);
+      plaque.position.set(rx, f2Y + 3.85, 0.25);
       this.houseGroup.add(plaque);
     }
 
-    // --- SOLID ROOF (with Rapier3D collider so indoor camera stays cleanly inside Floor 2!) ---
-    this.addSolidBox(0, totalH + 0.35, 0, w + 1.4, 0.7, d + 1.4, wallMat);
-    if (state.style === 'cozy_family') {
-      const pitched = new THREE.Mesh(new THREE.ConeGeometry(17.2, 4.6, 4), accentMat);
-      pitched.position.y = totalH + 2.9;
+    // --- CLEAN WHITE INTERIOR CEILING + SOLID RESIDENTIAL ROOF ---
+    // Interior white drywall ceiling (guarantees zero exterior trim bleeding inside Floor 2!)
+    const f2Ceiling = new THREE.Mesh(
+      new THREE.BoxGeometry(w - 0.4, 0.1, d - 0.4),
+      new THREE.MeshStandardMaterial({ color: 0xfafaf9, roughness: 0.78 }),
+    );
+    f2Ceiling.position.set(0, totalH - 0.05, 0);
+    this.houseGroup.add(f2Ceiling);
+
+    // Solid roof slab collider above Floor 2 ceiling
+    const roofSlabMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.68 });
+    this.addSolidBox(0, totalH + 0.35, 0, w + 1.4, 0.7, d + 1.4, roofSlabMat);
+
+    // Exterior roof eaves trim (strictly on the OUTSIDE rim — never inside the ceiling!)
+    const eavesMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
+    const eavesFront = new THREE.Mesh(new THREE.BoxGeometry(w + 1.6, 0.26, 0.22), eavesMat);
+    eavesFront.position.set(0, totalH + 0.14, d / 2 + 0.72);
+    const eavesBack = new THREE.Mesh(new THREE.BoxGeometry(w + 1.6, 0.26, 0.22), eavesMat);
+    eavesBack.position.set(0, totalH + 0.14, -d / 2 - 0.72);
+    const eavesL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, d + 1.6), eavesMat);
+    eavesL.position.set(-w / 2 - 0.72, totalH + 0.14, 0);
+    const eavesR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, d + 1.6), eavesMat);
+    eavesR.position.set(w / 2 + 0.72, totalH + 0.14, 0);
+    this.houseGroup.add(eavesFront, eavesBack, eavesL, eavesR);
+
+    if (state.style === 'agency_bunker') {
+      const trimH = 0.22;
+      const trimY = totalH + 0.65;
+      const tF = new THREE.Mesh(new THREE.BoxGeometry(w + 1.5, trimH, 0.18), accentMat);
+      tF.position.set(0, trimY, d / 2 + 0.74);
+      const tB = new THREE.Mesh(new THREE.BoxGeometry(w + 1.5, trimH, 0.18), accentMat);
+      tB.position.set(0, trimY, -d / 2 - 0.74);
+      this.houseGroup.add(tF, tB);
+    } else if (state.style === 'canal_townhouse') {
+      // Iconic Dutch Stepped Gable roof (ступенчатый фронтон) + dark tile gable cap!
+      const gableSteps: [number, number, number][] = [
+        [22.0, 1.3, totalH + 1.3],
+        [16.0, 1.3, totalH + 2.6],
+        [10.0, 1.3, totalH + 3.9],
+        [4.8, 1.3, totalH + 5.2],
+      ];
+      for (const [gw, gh, gy] of gableSteps) {
+        const step = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, 0.65), wallMat);
+        step.position.set(0, gy, d / 2);
+        step.castShadow = true;
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(gw + 0.4, 0.2, 0.8), eavesMat);
+        cap.position.set(0, gy + gh / 2 + 0.08, d / 2);
+        this.houseGroup.add(step, cap);
+      }
+      const dutchRoof = new THREE.Mesh(
+        new THREE.ConeGeometry(16.8, 4.4, 4),
+        new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.8 }),
+      );
+      dutchRoof.position.set(0, totalH + 2.85, -0.4);
+      dutchRoof.rotation.y = Math.PI / 4;
+      dutchRoof.scale.set(1.02, 1, 0.78);
+      this.houseGroup.add(dutchRoof);
+    } else {
+      // Distinct pitched residential house roof for Cozy Family / Modern Villa / Wooden Chalet / Pink Dreamhouse!
+      const roofHex =
+        state.style === 'cozy_family'
+          ? 0x9a3412
+          : state.style === 'wooden_chalet'
+            ? 0x1e4d3b
+            : state.style === 'pink_dreamhouse'
+              ? 0x7e5a8c
+              : 0x3f4c5e;
+      const roofH = state.style === 'modern_villa' ? 3.4 : 4.8;
+      const roofTileMat = new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.78 });
+      const pitched = new THREE.Mesh(new THREE.ConeGeometry(17.4, roofH, 4), roofTileMat);
+      pitched.position.y = totalH + 0.65 + roofH / 2;
       pitched.rotation.y = Math.PI / 4;
+      pitched.scale.set(1.06, 1, 0.82);
       pitched.castShadow = true;
       this.houseGroup.add(pitched);
-    } else {
-      const neonTrim = new THREE.Mesh(new THREE.BoxGeometry(w + 1.6, 0.32, d + 1.6), accentMat);
-      neonTrim.position.y = totalH + 0.05;
-      this.houseGroup.add(neonTrim);
+
+      const chimneyColor = state.style === 'wooden_chalet' ? 0x64748b : state.style === 'pink_dreamhouse' ? 0xf8fafc : 0x9a3412;
+      const chimney = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 3.2, 1.5),
+        new THREE.MeshStandardMaterial({ color: chimneyColor, roughness: 0.85 }),
+      );
+      chimney.position.set(-6.5, totalH + 2.8, -3.5);
+      const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.22, 1.75), roofSlabMat);
+      chimneyCap.position.set(-6.5, totalH + 4.45, -3.5);
+      this.houseGroup.add(chimney, chimneyCap);
     }
 
     // --- WARM CEILING LIGHTS ON BOTH FLOORS ---
@@ -844,60 +1396,125 @@ export class BrookhavenHouseManager {
       this.houseGroup.add(cab, scr);
     }
 
-    // --- FLOOR 2 RICH INTERIORS ---
-    // 6. FLOOR 2 UPPER LOUNGE (warm yellow-gold hall: colorful lounge sofa, bookshelf & potted plant)
-    const upSofa = new THREE.Mesh(
-      new THREE.BoxGeometry(4.2, 0.85, 1.5),
-      new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.75 }),
+    // --- FLOOR 2 COZY NORMAL-HOME INTERIORS ---
+    // 6. FLOOR 2 UPPER HALL & READING LOUNGE (warm ivory walls, oak floor, console table, sofa, bookcase, paintings & plants!)
+    const hallRug = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.2, 3.0),
+      new THREE.MeshStandardMaterial({ color: 0xe7d8c5, roughness: 0.94 }),
     );
-    upSofa.position.set(-6.8, f2Y + 0.48, 5.2);
-    const upTable = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.52, 1.2), woodMat);
-    upTable.position.set(-6.8, f2Y + 0.3, 3.3);
-    const plantPot = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.35, 0.8, 10),
-      new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.7 }),
-    );
-    plantPot.position.set(-10.8, f2Y + 0.45, 7.6);
-    const plantLeaves = new THREE.Mesh(
-      new THREE.DodecahedronGeometry(0.75),
-      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.8 }),
-    );
-    plantLeaves.position.set(-10.8, f2Y + 1.35, 7.6);
-    this.houseGroup.add(upSofa, upTable, plantPot, plantLeaves);
+    hallRug.rotation.x = -Math.PI / 2;
+    hallRug.position.set(-0.9, f2Y + 0.145, 3.2);
+    this.houseGroup.add(hallRug);
 
-    // 7. FLOOR 2 HOME CINEMA (x: -12..0, z: -9..0)
-    const cinemaScreen = new THREE.Mesh(
-      new THREE.BoxGeometry(7.6, 3.1, 0.16),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x6366f1, emissiveIntensity: 0.75 }),
-    );
-    cinemaScreen.position.set(-6.0, f2Y + 2.35, -8.5);
-    this.houseGroup.add(cinemaScreen);
-    for (const cx of [-8.4, -6.0, -3.6]) {
-      const seat = new THREE.Mesh(
-        new THREE.BoxGeometry(1.6, 1.15, 1.5),
-        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.75 }),
-      );
-      seat.position.set(cx, f2Y + 0.62, -3.6);
-      this.houseGroup.add(seat);
+    // Center hallway console table + warm lamp + framed landscape painting between the two bedroom doors!
+    const consoleTop = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.12, 0.78), woodMat);
+    consoleTop.position.set(-0.9, f2Y + 0.92, 0.65);
+    for (const cx of [-2.05, 0.25]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.84, 0.68), darkWoodMat);
+      leg.position.set(cx, f2Y + 0.48, 0.65);
+      this.houseGroup.add(leg);
     }
+    const vase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.18, 0.36, 10),
+      new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.35 }),
+    );
+    vase.position.set(-1.55, f2Y + 1.15, 0.65);
+    const hallLampBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.16, 0.26, 10),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }),
+    );
+    hallLampBase.position.set(-0.2, f2Y + 1.1, 0.65);
+    const hallLampShade = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.2, 0.3, 0.36, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfde68a, emissiveIntensity: 0.7 }),
+    );
+    hallLampShade.position.set(-0.2, f2Y + 1.38, 0.65);
+    this.houseGroup.add(consoleTop, vase, hallLampBase, hallLampShade);
+    this.addFramedPainting(-0.9, f2Y + 2.55, 0.24, 2.1, 1.3, 0, 0x93c5fd, 0x4ade80, 0xfef08a);
+    this.addPottedPlant(-3.4, f2Y + 0.12, 0.72, 0.9);
+    this.addPottedPlant(1.6, f2Y + 0.12, 0.72, 0.9);
 
-    // 8. FLOOR 2 MASTER SUITE (x: 0..+12, z: -9..0)
-    const kingBed = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.55, 4.6), darkWoodMat);
-    kingBed.position.set(6.2, f2Y + 0.32, -5.8);
-    const kingMattress = new THREE.Mesh(
-      new THREE.BoxGeometry(3.9, 0.45, 4.3),
-      new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.75 }),
+    // Left-side cozy family seating area (fabric sofa + throw pillows + wooden coffee table + rug + bookcase)
+    const loungeRug = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.6, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0xd9cbb8, roughness: 0.92 }),
     );
-    kingMattress.position.set(6.2, f2Y + 0.75, -5.8);
-    const suiteDesk = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.95, 1.1), woodMat);
-    suiteDesk.position.set(10.0, f2Y + 0.52, -2.5);
+    loungeRug.rotation.x = -Math.PI / 2;
+    loungeRug.position.set(-7.6, f2Y + 0.145, 5.1);
+    const sofaFabric = new THREE.MeshStandardMaterial({ color: 0x6b8e78, roughness: 0.85 });
+    const upSofaBase = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.56, 1.35), sofaFabric);
+    upSofaBase.position.set(-7.4, f2Y + 0.42, 6.2);
+    const upSofaBack = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.88, 0.36), sofaFabric);
+    upSofaBack.position.set(-7.4, f2Y + 0.86, 6.72);
+    const upPillowL = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.48, 0.25), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.88 }));
+    upPillowL.position.set(-8.6, f2Y + 0.86, 6.32);
+    const upPillowR = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.48, 0.25), new THREE.MeshStandardMaterial({ color: 0xfed7aa, roughness: 0.88 }));
+    upPillowR.position.set(-6.2, f2Y + 0.86, 6.32);
+    const upTable = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.46, 1.05), woodMat);
+    upTable.position.set(-7.4, f2Y + 0.35, 4.4);
+    this.houseGroup.add(loungeRug, upSofaBase, upSofaBack, upPillowL, upPillowR, upTable);
+    this.addBookcase(-11.3, f2Y + 0.12, 4.6, Math.PI / 2);
+    this.addPottedPlant(-10.8, f2Y + 0.12, 7.6, 1.05);
+
+    // Right-side reading nook near the front window (armchair + small side table)
+    const armChairMat = new THREE.MeshStandardMaterial({ color: 0xb08968, roughness: 0.84 });
+    const armSeat = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.52, 1.3), armChairMat);
+    armSeat.position.set(5.4, f2Y + 0.38, 6.5);
+    const armBack = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.82, 0.28), armChairMat);
+    armBack.position.set(5.4, f2Y + 0.82, 7.04);
+    const sideTbl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.62, 14), woodMat);
+    sideTbl.position.set(6.8, f2Y + 0.42, 6.6);
+    this.houseGroup.add(armSeat, armBack, sideTbl);
+
+    // 7. FLOOR 2 KIDS / GUEST BEDROOM (Детская: x: -12..0, z: -9..0)
+    const kidsRug = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0xcbe4f5, roughness: 0.92 }),
+    );
+    kidsRug.rotation.x = -Math.PI / 2;
+    kidsRug.position.set(-6.0, f2Y + 0.145, -4.4);
+    this.houseGroup.add(kidsRug);
+    this.addCozyBed(-8.6, f2Y + 0.12, -6.2, 2.5, 4.0, 0x3b82f6, 0xffffff);
+    this.addBedsideTable(-6.6, f2Y + 0.12, -7.6);
+    // Study desk + chair + desk lamp + bookshelf + wardrobe
+    const kidsDesk = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.88, 1.05), woodMat);
+    kidsDesk.position.set(-2.6, f2Y + 0.56, -7.7);
+    const kidsChair = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.92, 0.76), new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.65 }));
+    kidsChair.position.set(-2.6, f2Y + 0.56, -6.4);
+    const kidsWardrobe = new THREE.Mesh(new THREE.BoxGeometry(1.35, 3.0, 2.6), woodMat);
+    kidsWardrobe.position.set(-1.1, f2Y + 1.62, -3.4);
+    this.houseGroup.add(kidsDesk, kidsChair, kidsWardrobe);
+    this.addBookcase(-4.6, f2Y + 0.12, -8.3, 0);
+    this.addFramedPainting(-8.6, f2Y + 2.55, -8.62, 1.8, 1.2, 0, 0xbae6fd, 0x86efac, 0xfde047);
+    this.addPottedPlant(-10.8, f2Y + 0.12, -1.5, 0.85);
+
+    // 8. FLOOR 2 MASTER BEDROOM (Главная спальня: x: 0..+12, z: -9..0)
+    const masterRug = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.4, 4.8),
+      new THREE.MeshStandardMaterial({ color: 0xebe3d5, roughness: 0.94 }),
+    );
+    masterRug.rotation.x = -Math.PI / 2;
+    masterRug.position.set(6.2, f2Y + 0.145, -5.2);
+    this.houseGroup.add(masterRug);
+    this.addCozyBed(6.2, f2Y + 0.12, -6.0, 3.8, 4.3, 0x5c7c6a, 0xfaf5eb);
+    this.addBedsideTable(3.5, f2Y + 0.12, -7.5);
+    this.addBedsideTable(8.9, f2Y + 0.12, -7.5);
+    // Wooden wardrobe, vanity desk with mirror & framed art
+    const masterWardrobe = new THREE.Mesh(new THREE.BoxGeometry(1.45, 3.1, 3.2), darkWoodMat);
+    masterWardrobe.position.set(1.15, f2Y + 1.66, -4.6);
+    const suiteDesk = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.88, 1.05), woodMat);
+    suiteDesk.position.set(10.6, f2Y + 0.56, -2.6);
     suiteDesk.rotation.y = Math.PI / 2;
-    const artCanvas = new THREE.Mesh(
-      new THREE.BoxGeometry(3.2, 1.8, 0.1),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.2 }),
+    const vanityMirror = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 1.35, 1.5),
+      new THREE.MeshStandardMaterial({ color: 0xe0f2fe, metalness: 0.9, roughness: 0.08 }),
     );
-    artCanvas.position.set(6.2, f2Y + 2.5, -8.55);
-    this.houseGroup.add(kingBed, kingMattress, suiteDesk, artCanvas);
+    vanityMirror.position.set(11.62, f2Y + 1.95, -2.6);
+    const vanityStool = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.58, 0.75), new THREE.MeshStandardMaterial({ color: 0xd6c7b2, roughness: 0.8 }));
+    vanityStool.position.set(9.45, f2Y + 0.4, -2.6);
+    this.houseGroup.add(masterWardrobe, suiteDesk, vanityMirror, vanityStool);
+    this.addFramedPainting(6.2, f2Y + 2.55, -8.62, 2.4, 1.35, 0, 0xfde68a, 0x65a30d, 0xf97316);
+    this.addPottedPlant(10.6, f2Y + 0.12, -7.6, 0.95);
   }
 
   collectSafe(): boolean {

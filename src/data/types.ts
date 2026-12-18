@@ -9,6 +9,7 @@ export type VehicleCategory =
   | 'Hypercar'
   | 'Police'
   | 'Motorcycle'
+  | 'Bicycle'
   | 'Boat'
   | 'Aircraft';
 
@@ -44,6 +45,7 @@ export type ActiveModal =
   | 'quests'
   | 'jobs'
   | 'houses'
+  | 'cafe'
   | 'brookhaven_rp'
   | 'settings';
 
@@ -62,8 +64,11 @@ export type ModelKind =
   | 'proc_supercar'
   | 'proc_hypercar'
   | 'proc_police'
+  | 'proc_bicycle'
   | 'proc_boat'
-  | 'proc_helicopter';
+  | 'proc_helicopter'
+  | 'proc_airplane'
+  | 'proc_jet';
 
 export interface VehicleStats {
   topSpeedMph: number;      // e.g. 112 .. 320

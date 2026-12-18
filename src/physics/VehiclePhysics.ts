@@ -51,6 +51,11 @@ export class VehiclePhysics {
   private boostPower = 1.3;
   private isBoat = false;
   private isAircraft = false;
+  private isAirplane = false;
+  private planeHeading = 0;
+  private planePitch = 0;
+  private planeRoll = 0;
+  private planeSpeedMs = 0;
 
   constructor(
     private physics: PhysicsWorld,
@@ -63,6 +68,8 @@ export class VehiclePhysics {
     this.upgrades = { ...upgrades };
     this.isBoat = spec.category === 'Boat';
     this.isAircraft = spec.category === 'Aircraft';
+    this.isAirplane = spec.modelKind === 'proc_airplane' || spec.modelKind === 'proc_jet';
+    this.planeHeading = spawnHeading;
     this.recomputeTuning();
     this.createRigidBody(spawnPos, spawnHeading);
   }
@@ -158,6 +165,10 @@ export class VehiclePhysics {
     this.chassisBody.setRotation({ x: 0, y: sy, z: 0, w: cy }, true);
     this.chassisBody.setLinvel({ x: 0, y: 0, z: 0 }, true);
     this.chassisBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.planeHeading = heading;
+    this.planePitch = 0;
+    this.planeRoll = 0;
+    this.planeSpeedMs = 0;
     this.gear = 1;
     this.cruiseControlMph = null;
   }
@@ -263,7 +274,10 @@ export class VehiclePhysics {
       return this.stepBoat(fixedDt, throttle, brakeInput, rawSteer, isBoosting, forwardVec, velVec, t, speedMph, speedKmh, hardCrashOccurred);
     }
 
-    // --- HELICOPTER / AIRCRAFT MODE ---
+    // --- AIRPLANE & HELICOPTER FLIGHT MODES ---
+    if (this.isAirplane) {
+      return this.stepAirplane(fixedDt, throttle, brakeInput, rawSteer, handbrake, isBoosting, t, hardCrashOccurred);
+    }
     if (this.isAircraft) {
       return this.stepHelicopter(fixedDt, throttle, brakeInput, rawSteer, handbrake, isBoosting, forwardVec, rightVec, velVec, t, speedMph, speedKmh, hardCrashOccurred);
     }
@@ -498,6 +512,120 @@ export class VehiclePhysics {
       steerAngle: steer * 0.4,
       suspensionLengths: [0.44, 0.44, 0.44, 0.44],
       wheelSpinDelta: 0,
+      hardCrashOccurred,
+    };
+  }
+
+  /**
+   * Smooth, joyful arcade-sim Airplane Flight Controller:
+   * - [W] Thrust & cruise forward, [Shift] Afterburner/Turbo boost
+   * - [Space] Pitch nose up & climb smoothly off the runway into the sky!
+   * - [S] Gently descend / brake on the runway for smooth landings
+   * - [A / D] Smooth yaw turn with realistic wing banking (roll) in the air!
+   */
+  private stepAirplane(
+    dt: number,
+    throttle: number,
+    brake: number,
+    steer: number,
+    climb: boolean,
+    isBoosting: boolean,
+    pos: { x: number; y: number; z: number },
+    hardCrashOccurred: boolean,
+  ): VehiclePhysicsTelemetry {
+    const isAirborne = pos.y > 1.4;
+    const maxSpeed = this.topSpeedMs * (isBoosting ? 1.32 : 1.0);
+    const minAirCruise = 22; // gentle glide speed so the plane stays smoothly airborne!
+
+    if (throttle > 0.05) {
+      const accel = (isBoosting ? 46 : 30) * throttle;
+      this.planeSpeedMs = Math.min(maxSpeed, this.planeSpeedMs + accel * dt);
+    } else if (brake > 0.05) {
+      const decel = isAirborne ? 18 * brake : 32 * brake;
+      this.planeSpeedMs = Math.max(isAirborne ? minAirCruise * 0.7 : 0, this.planeSpeedMs - decel * dt);
+    } else {
+      if (isAirborne) {
+        // Gentle cruise bleed down toward comfortable glide speed
+        if (this.planeSpeedMs > minAirCruise) {
+          this.planeSpeedMs = Math.max(minAirCruise, this.planeSpeedMs - 4.5 * dt);
+        } else {
+          this.planeSpeedMs += (minAirCruise - this.planeSpeedMs) * Math.min(1, dt * 1.5);
+        }
+      } else {
+        this.planeSpeedMs = Math.max(0, this.planeSpeedMs - 10 * dt);
+      }
+    }
+
+    // Climb & descent pitch control
+    let targetPitch = 0;
+    let verticalVel = 0;
+    if (climb) {
+      // Allow easy takeoff as soon as you press Space (gives helpful thrust if accelerating!)
+      if (this.planeSpeedMs < 24) this.planeSpeedMs = Math.min(maxSpeed, this.planeSpeedMs + 24 * dt);
+      targetPitch = -0.30; // Three.js +Z forward: negative X rotation pitches nose UP!
+      verticalVel = isBoosting ? 24 : 18;
+    } else if (brake > 0.15 && isAirborne) {
+      targetPitch = 0.22; // gentle nose-down descent for landing
+      verticalVel = -14;
+    } else if (isAirborne) {
+      targetPitch = 0;
+      verticalVel = 0;
+    } else {
+      targetPitch = 0;
+      verticalVel = pos.y > 0.78 ? -4 : 0;
+    }
+
+    // Smooth yaw turn & realistic wing bank (roll) when turning in the sky!
+    const turnRate = isAirborne ? 1.45 : this.planeSpeedMs > 1 ? 1.75 : 0.85;
+    this.planeHeading += steer * turnRate * dt;
+    const targetRoll = isAirborne ? -steer * 0.44 : 0;
+
+    this.planePitch += (targetPitch - this.planePitch) * Math.min(1, dt * 6.5);
+    this.planeRoll += (targetRoll - this.planeRoll) * Math.min(1, dt * 7.0);
+
+    const euler = new THREE.Euler(this.planePitch, this.planeHeading, this.planeRoll, 'YXZ');
+    const q = new THREE.Quaternion().setFromEuler(euler);
+    this.chassisBody.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+    this.chassisBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
+
+    const horizFwdX = Math.sin(this.planeHeading);
+    const horizFwdZ = Math.cos(this.planeHeading);
+    let vy = verticalVel;
+    if (pos.y <= 0.75 && vy < 0) vy = 0;
+    if (pos.y >= 340 && vy > 0) vy = 0;
+
+    this.chassisBody.setLinvel(
+      { x: horizFwdX * this.planeSpeedMs, y: vy, z: horizFwdZ * this.planeSpeedMs },
+      true,
+    );
+
+    // Keep airplane cleanly inside the 3.2km world sky & above runway floor
+    const clampedX = THREE.MathUtils.clamp(pos.x, -1480, 1480);
+    const clampedY = THREE.MathUtils.clamp(pos.y, 0.72, 345);
+    const clampedZ = THREE.MathUtils.clamp(pos.z, -1480, 1480);
+    if (clampedX !== pos.x || clampedY !== pos.y || clampedZ !== pos.z) {
+      this.chassisBody.setTranslation({ x: clampedX, y: clampedY, z: clampedZ }, true);
+    }
+
+    const totalMs = Math.hypot(this.planeSpeedMs, vy);
+    const speedMph = totalMs / 0.44704;
+    const speedKmh = totalMs * 3.6;
+
+    return {
+      speedMph,
+      speedKmh,
+      forwardSpeedMs: this.planeSpeedMs,
+      rpm: Math.round(2800 + (this.planeSpeedMs / Math.max(1, this.topSpeedMs)) * 5200),
+      maxRpm: 8000,
+      gear: isAirborne ? 5 : 1,
+      nitro: this.nitro,
+      isBoosting,
+      isDrifting: false,
+      isBraking: !isAirborne && brake > 0.1,
+      isUpsideDown: false,
+      steerAngle: steer * 0.35,
+      suspensionLengths: [0.44, 0.44, 0.44, 0.44],
+      wheelSpinDelta: (this.planeSpeedMs * dt) / 0.3,
       hardCrashOccurred,
     };
   }

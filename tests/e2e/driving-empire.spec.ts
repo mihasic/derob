@@ -500,14 +500,35 @@ test.describe('Driving Empire Web — Full E2E & Visual Audit', () => {
       () => (window as unknown as { __DEROB__: DerobHandle }).__DEROB__.telemetry.playerPos.y,
     );
     expect(upstairsY).toBeGreaterThan(4.5); // Walked smoothly up to Floor 2!
+    // Verify the top stair landing opens cleanly into Floor 2 hallway (can walk -X past stairwell railing)
+    await page.evaluate(() => {
+      const h = (window as unknown as { __DEROB__: { teleport: (p: { x: number; y: number; z: number }, r: number) => void } }).__DEROB__;
+      h.teleport({ x: 42 + 10.2, y: 5.1, z: 108 + 1.0 }, -Math.PI / 2);
+    });
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(450);
+    await page.keyboard.up('KeyW');
+    const landedHallX = await page.evaluate(
+      () => (window as unknown as { __DEROB__: DerobHandle }).__DEROB__.telemetry.playerPos.x,
+    );
+    expect(landedHallX).toBeLessThan(50.8); // Walked straight from top of stairs into Floor 2 hall!
+
     await page.evaluate(() => {
       const h = (window as unknown as { __DEROB__: { teleport: (p: { x: number; y: number; z: number }, r: number) => void } }).__DEROB__;
       h.teleport({ x: 42, y: 5.1, z: 108 + 4.5 }, Math.PI);
     });
-    await page.waitForTimeout(350);
+    await page.waitForTimeout(400);
     await page.screenshot({ path: 'test-results/12-home-second-floor.png' });
 
-    // 6. Verify Street Cats exist, pet a street cat (+€250) & verify Daily Rewards are removed from Quests!
+    // Capture exterior view of the 2-story home & normal pitched roof
+    await page.evaluate(() => {
+      const h = (window as unknown as { __DEROB__: { teleport: (p: { x: number; y: number; z: number }, r: number) => void } }).__DEROB__;
+      h.teleport({ x: 42, y: 0.05, z: 108 + 26 }, Math.PI);
+    });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: 'test-results/15-home-exterior-roof.png' });
+
+    // 6. Verify Street Cats exist, pet a street cat (+€250), AND cat rides with player in the car!
     const cashBeforeCat = await page.evaluate(
       () => (window as unknown as { __DEROB__: DerobHandle }).__DEROB__.store.getState().cash,
     );
@@ -531,6 +552,205 @@ test.describe('Driving Empire Web — Full E2E & Visual Audit', () => {
     );
     expect(cashAfterCat).toBeGreaterThanOrEqual(cashBeforeCat + 250);
     await page.screenshot({ path: 'test-results/13-street-cat-petted.png' });
+
+    // Enter vehicle & drive away — verify the petted cat stays riding WITH the player in the car!
+    await page.evaluate(() => {
+      const h = (window as unknown as { __DEROB__: { enterVehicle: () => void; teleport: (p: { x: number; y: number; z: number }, r: number) => void } }).__DEROB__;
+      h.enterVehicle();
+      h.teleport({ x: 0, y: 0.6, z: 50 }, 0);
+    });
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(1400);
+    await page.keyboard.up('KeyW');
+
+    const catInCar = await page.evaluate(() => {
+      const h = (window as unknown as {
+        __DEROB__: {
+          telemetry: { vehiclePos: { x: number; y: number; z: number } };
+          engine: {
+            cats: {
+              getFollowingCat: () => {
+                followingPlayer: boolean;
+                ridingInVehicle: boolean;
+                pos: { x: number; y: number; z: number };
+              } | null;
+            };
+          };
+        };
+      }).__DEROB__;
+      const cat = h.engine.cats.getFollowingCat();
+      const vp = h.telemetry.vehiclePos;
+      return {
+        hasCat: Boolean(cat),
+        following: Boolean(cat?.followingPlayer),
+        riding: Boolean(cat?.ridingInVehicle),
+        distToCar: cat ? Math.hypot(cat.pos.x - vp.x, cat.pos.z - vp.z) : 999,
+      };
+    });
+    expect(catInCar.hasCat).toBe(true);
+    expect(catInCar.following).toBe(true);
+    expect(catInCar.riding).toBe(true);
+    expect(catInCar.distToCar).toBeLessThan(2.5);
+    await page.screenshot({ path: 'test-results/14-cat-in-car.png' });
+
+    // Exit car & verify cat hops out right next to the player and keeps following!
+    await page.keyboard.press('KeyF');
+    await page.waitForTimeout(300);
+    const catAfterExit = await page.evaluate(() => {
+      const h = (window as unknown as {
+        __DEROB__: {
+          telemetry: { playerPos: { x: number; y: number; z: number } };
+          engine: {
+            cats: {
+              getFollowingCat: () => {
+                followingPlayer: boolean;
+                ridingInVehicle: boolean;
+                pos: { x: number; y: number; z: number };
+              } | null;
+            };
+          };
+        };
+      }).__DEROB__;
+      const cat = h.engine.cats.getFollowingCat();
+      const pp = h.telemetry.playerPos;
+      return {
+        following: Boolean(cat?.followingPlayer),
+        riding: Boolean(cat?.ridingInVehicle),
+        distToPlayer: cat ? Math.hypot(cat.pos.x - pp.x, cat.pos.z - pp.z) : 999,
+      };
+    });
+    expect(catAfterExit.following).toBe(true);
+    expect(catAfterExit.riding).toBe(false);
+    expect(catAfterExit.distToPlayer).toBeLessThan(4.5);
+
+    // 7. Put away car (Убрать машину), verify only chosen car can be spawned & parked next to house, AND choose a new house!
+    await page.getByTestId('despawn-car-btn').click();
+    await page.waitForTimeout(200);
+    await page.waitForSelector('[data-testid="open-garage-car-btn"]');
+    const afterDespawn = await page.evaluate(() => {
+      const h = (window as unknown as {
+        __DEROB__: { telemetry: { hasActiveVehicle: boolean; activeVehicleSpecId: string | null } };
+      }).__DEROB__;
+      return { has: h.telemetry.hasActiveVehicle, spec: h.telemetry.activeVehicleSpecId };
+    });
+    expect(afterDespawn.has).toBe(false);
+    expect(afterDespawn.spec).toBeNull();
+
+    // Open Garage via "Выбрать машину" and park ONLY the chosen car right next to our home!
+    await page.getByTestId('open-garage-car-btn').click();
+    await page.waitForSelector('[data-testid="garage-modal"]');
+    await page.getByTestId('park-home-wayfort-civic-rs').click();
+    await page.waitForTimeout(300);
+
+    // Open House Picker via top-bar "Выбрать дом", choose Dutch Canal House (Домик у канала) & view it!
+    await page.getByTestId('quick-choose-house-btn').click();
+    await page.waitForSelector('[data-testid="houses-modal"]');
+    await page.getByTestId('bh-house-style-canal_townhouse').click();
+    await page.getByTestId('close-modal-btn').click();
+    await page.evaluate(() => {
+      const h = (window as unknown as { __DEROB__: { teleport: (p: { x: number; y: number; z: number }, r: number) => void } }).__DEROB__;
+      h.teleport({ x: 48, y: 0.05, z: 136 }, Math.PI);
+    });
+    await page.waitForTimeout(450);
+
+    const parkedCheck = await page.evaluate(() => {
+      const h = (window as unknown as {
+        __DEROB__: {
+          telemetry: { hasActiveVehicle: boolean; vehiclePos: { x: number; y: number; z: number } };
+          store: { getState: () => { brookhavenHome: { style: string } } };
+        };
+      }).__DEROB__;
+      return {
+        hasCar: h.telemetry.hasActiveVehicle,
+        carPos: h.telemetry.vehiclePos,
+        houseStyle: h.store.getState().brookhavenHome.style,
+      };
+    });
+    expect(parkedCheck.hasCar).toBe(true);
+    expect(parkedCheck.houseStyle).toBe('canal_townhouse');
+    expect(Math.hypot(parkedCheck.carPos.x - 57.2, parkedCheck.carPos.z - 118.2)).toBeLessThan(4.0);
+    await page.screenshot({ path: 'test-results/16-chosen-house-and-driveway-car.png' });
+
+    // 8. Pet a SECOND cat -> verify BOTH cats follow together & ride together, then tell 1 cat "Не ходи"!
+    await page.evaluate(() => {
+      const h = (window as unknown as {
+        __DEROB__: {
+          teleport: (p: { x: number; y: number; z: number }, r: number) => void;
+          engine: { cats: { cats: { pos: { x: number; y: number; z: number } }[] } };
+        };
+      }).__DEROB__;
+      const c1 = h.engine.cats.cats[1];
+      h.teleport({ x: c1.pos.x, y: 0.05, z: c1.pos.z + 1.5 }, Math.PI);
+    });
+    await page.waitForTimeout(200);
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(250);
+
+    const twoCatsCount = await page.evaluate(() => {
+      const h = (window as unknown as {
+        __DEROB__: { engine: { cats: { getFollowingCats: () => unknown[] } } };
+      }).__DEROB__;
+      return h.engine.cats.getFollowingCats().length;
+    });
+    expect(twoCatsCount).toBe(2);
+    await page.waitForSelector('[data-testid="following-cats-bar"]');
+    await page.waitForSelector('[data-testid="unfollow-all-cats-btn"]');
+
+    // Dismiss the second cat via HUD "Не ходи ×" button -> 1 cat remains following!
+    await page.getByTestId('unfollow-cat-cat-1').click();
+    await page.waitForTimeout(200);
+    const afterDismissCount = await page.evaluate(() => {
+      const h = (window as unknown as {
+        __DEROB__: { engine: { cats: { getFollowingCats: () => unknown[] } } };
+      }).__DEROB__;
+      return h.engine.cats.getFollowingCats().length;
+    });
+    expect(afterDismissCount).toBe(1);
+
+    // 9. Ride Dutch Bicycle from Garage & visually check rider + pedaling pose!
+    await page.getByTestId('dock-garage').click();
+    await page.waitForSelector('[data-testid="garage-modal"]');
+    await page.getByTestId('spawn-vehicle-amsterdam-city-bike').click();
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      const h = (window as unknown as { __DEROB__: { teleport: (p: { x: number; y: number; z: number }, r: number) => void } }).__DEROB__;
+      h.teleport({ x: 0, y: 0.6, z: 45 }, 0);
+    });
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(900);
+    await page.keyboard.up('KeyW');
+    await page.screenshot({ path: 'test-results/17-bicycle-riding.png' });
+
+    // 10. Ride Motorcycle (apex-moto-rr) & visually inspect seated pose (must NOT sink into motorcycle!)
+    await page.keyboard.press('KeyF'); // exit bicycle
+    await page.evaluate(() => {
+      const h = (window as unknown as { __DEROB__: { teleport: (p: { x: number; y: number; z: number }, r: number) => void } }).__DEROB__;
+      h.teleport({ x: 42, y: 0.05, z: -29 }, Math.PI);
+    });
+    await page.waitForTimeout(250);
+    await page.keyboard.press('KeyF'); // hop onto parked Apex Moto RR!
+    await page.waitForTimeout(800);
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(700);
+    await page.keyboard.up('KeyW');
+    await page.screenshot({ path: 'test-results/18-motorcycle-riding.png' });
+
+    // 11. Visit Café, open Café Menu with [E], drink Soda & hold Burger!
+    await page.keyboard.press('KeyF'); // exit motorcycle
+    await page.evaluate(() => {
+      const h = (window as unknown as { __DEROB__: { engine: { teleportToCafe: () => void } } }).__DEROB__;
+      h.engine.teleportToCafe();
+    });
+    await page.waitForTimeout(350);
+    await page.keyboard.press('KeyE'); // open Café menu inside the Café!
+    await page.waitForSelector('[data-testid="cafe-modal"]');
+    await page.getByTestId('cafe-consume-soda').click();
+    await page.waitForTimeout(300);
+    const equippedDrink = await page.evaluate(
+      () => (window as unknown as { __DEROB__: { store: { getState: () => { equippedTool: string } } } }).__DEROB__.store.getState().equippedTool,
+    );
+    expect(equippedDrink).toBe('soda');
+    await page.screenshot({ path: 'test-results/19-cafe-drink-and-food.png' });
 
     // Verify Daily Rewards section is removed from Quests modal
     await page.getByTestId('dock-quests').click();

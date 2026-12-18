@@ -36,6 +36,7 @@ export class PlayerAvatar {
 
   private animPhase = 0;
   private emotePhase = 0;
+  private consumeAnimTimer = 0;
   private isSeated = false;
   private baseScale = 1.0;
   private activeEmote: EmoteId = 'none';
@@ -456,8 +457,64 @@ export class PlayerAvatar {
       this.handToolMount.add(tank, nozzle);
     } else if (tool === 'coffee') {
       const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.055, 0.22, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.025, 12), new THREE.MeshStandardMaterial({ color: 0x3f3f46 }));
+      lid.position.y = 0.12;
       const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.064, 0.09, 12), new THREE.MeshStandardMaterial({ color: 0x065f46 }));
-      this.handToolMount.add(cup, sleeve);
+      this.handToolMount.add(cup, lid, sleeve);
+    } else if (tool === 'soda') {
+      const can = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.065, 0.065, 0.21, 14),
+        new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.35, roughness: 0.25 }),
+      );
+      const stripe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.067, 0.067, 0.055, 14),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }),
+      );
+      const straw = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.01, 0.01, 0.16, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15 }),
+      );
+      straw.position.set(0.015, 0.14, 0);
+      straw.rotation.z = -0.25;
+      this.handToolMount.add(can, stripe, straw);
+    } else if (tool === 'burger') {
+      const bunMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 });
+      const botBun = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.10, 0.045, 12), bunMat);
+      botBun.position.y = -0.04;
+      const patty = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.04, 12), new THREE.MeshStandardMaterial({ color: 0x5c2b12, roughness: 0.85 }));
+      const cheese = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.016, 0.2), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.5 }));
+      cheese.position.y = 0.025;
+      const lettuce = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.018, 10), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 }));
+      lettuce.position.y = 0.04;
+      const topBun = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), bunMat);
+      topBun.position.y = 0.045;
+      this.handToolMount.add(botBun, patty, cheese, lettuce, topBun);
+    } else if (tool === 'pizza') {
+      const crust = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.035, 0.05), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.75 }));
+      crust.position.set(0, 0.01, -0.09);
+      const slice = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.26, 3), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 }));
+      slice.rotation.x = Math.PI / 2;
+      slice.scale.set(1, 1, 0.18);
+      slice.position.set(0, 0.01, 0.04);
+      const pep = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.02, 8), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+      pep.position.set(0.02, 0.028, 0.02);
+      const pep2 = pep.clone();
+      pep2.position.set(-0.03, 0.028, -0.02);
+      this.handToolMount.add(crust, slice, pep, pep2);
+    } else if (tool === 'donut') {
+      const dough = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.038, 10, 16), new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.75 }));
+      const glaze = new THREE.Mesh(new THREE.TorusGeometry(0.086, 0.03, 10, 16), new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.35 }));
+      glaze.position.z = 0.014;
+      this.handToolMount.add(dough, glaze);
+    } else if (tool === 'icecream') {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.20, 10), new THREE.MeshStandardMaterial({ color: 0xd99b52, roughness: 0.8 }));
+      cone.rotation.x = Math.PI;
+      cone.position.y = -0.04;
+      const scoop1 = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 10), new THREE.MeshStandardMaterial({ color: 0xfbcfe8, roughness: 0.55 }));
+      scoop1.position.y = 0.08;
+      const scoop2 = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.55 }));
+      scoop2.position.set(0.015, 0.15, 0);
+      this.handToolMount.add(cone, scoop1, scoop2);
     } else if (tool === 'guitar') {
       const wood = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.45 });
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.1), wood);
@@ -501,22 +558,61 @@ export class PlayerAvatar {
     this.emotePhase = 0;
   }
 
-  setSeatedPose(seated: boolean, steerInput = 0) {
+  playConsumeAnimation() {
+    this.consumeAnimTimer = 0.85;
+  }
+
+  setSeatedPose(
+    seated: boolean,
+    steerInput = 0,
+    mode: 'car' | 'moto' | 'bicycle' = 'car',
+    pedalPhase = 0,
+  ) {
     this.isSeated = seated;
     if (this.nameplateSprite) this.nameplateSprite.visible = !seated;
     if (seated) {
-      this.bodyGroup.scale.setScalar(0.64);
-      this.bodyGroup.position.set(0, -0.58, 0);
-      this.bodyGroup.rotation.set(0, 0, 0);
-      this.leftLegPivot.rotation.set(-Math.PI * 0.46, 0, 0);
-      this.rightLegPivot.rotation.set(-Math.PI * 0.46, 0, 0);
-      this.leftArmPivot.rotation.set(-Math.PI * 0.44 + steerInput * 0.22, 0, 0.18);
-      this.rightArmPivot.rotation.set(-Math.PI * 0.44 - steerInput * 0.22, 0, -0.18);
-      this.headGroup.rotation.set(0, steerInput * 0.28, 0);
+      if (mode === 'moto' || mode === 'bicycle') {
+        const riderScale = (mode === 'moto' ? 0.94 : 0.88) * this.baseScale;
+        this.bodyGroup.scale.setScalar(riderScale);
+        // Place torso bottom (local y = 0.76) cleanly ON TOP of driverSeatAnchor saddle (zero sinking!)
+        const hipOffsetY = (mode === 'moto' ? -0.54 : -0.62) * riderScale;
+        this.bodyGroup.position.set(0, hipOffsetY, mode === 'moto' ? -0.04 : -0.02);
+        const forwardLean = mode === 'moto' ? 0.28 : 0.16;
+        const turnLean = THREE.MathUtils.clamp(-steerInput * 0.14, -0.22, 0.22);
+        this.bodyGroup.rotation.set(forwardLean, 0, turnLean);
+
+        if (mode === 'bicycle') {
+          // Live pedaling leg motion straddling the bicycle frame!
+          const pedalSwing = Math.sin(pedalPhase) * 0.42;
+          this.leftLegPivot.rotation.set(-0.34 + pedalSwing, 0, 0.22);
+          this.rightLegPivot.rotation.set(-0.34 - pedalSwing, 0, -0.22);
+          // Hands reaching forward to curved Dutch handlebars
+          this.leftArmPivot.rotation.set(-1.04 + steerInput * 0.24, 0, 0.16);
+          this.rightArmPivot.rotation.set(-1.04 - steerInput * 0.24, 0, -0.16);
+          this.headGroup.rotation.set(-0.1, steerInput * 0.26, 0);
+        } else {
+          // Athletic motorcycle riding pose: legs straddling tank/footpegs, arms gripping wide handlebars!
+          this.leftLegPivot.rotation.set(-0.42, 0, 0.30);
+          this.rightLegPivot.rotation.set(-0.42, 0, -0.30);
+          this.leftArmPivot.rotation.set(-1.18 + steerInput * 0.2, 0, 0.24);
+          this.rightArmPivot.rotation.set(-1.18 - steerInput * 0.2, 0, -0.24);
+          this.headGroup.rotation.set(-0.2, steerInput * 0.28, 0);
+        }
+      } else {
+        this.bodyGroup.scale.setScalar(0.64);
+        this.bodyGroup.position.set(0, -0.58, 0);
+        this.bodyGroup.rotation.set(0, 0, 0);
+        this.leftLegPivot.rotation.set(-Math.PI * 0.46, 0, 0);
+        this.rightLegPivot.rotation.set(-Math.PI * 0.46, 0, 0);
+        this.leftArmPivot.rotation.set(-Math.PI * 0.44 + steerInput * 0.22, 0, 0.18);
+        this.rightArmPivot.rotation.set(-Math.PI * 0.44 - steerInput * 0.22, 0, -0.18);
+        this.headGroup.rotation.set(0, steerInput * 0.28, 0);
+      }
     } else {
       this.bodyGroup.scale.setScalar(this.baseScale);
       this.bodyGroup.position.set(0, 0, 0);
       this.bodyGroup.rotation.set(0, 0, 0);
+      this.headGroup.rotation.set(0, 0, 0);
     }
   }
 
@@ -609,9 +705,19 @@ export class PlayerAvatar {
       this.equippedTool === 'flashlight' ||
       this.equippedTool === 'phone' ||
       this.equippedTool === 'coffee' ||
+      this.equippedTool === 'soda' ||
+      this.equippedTool === 'burger' ||
+      this.equippedTool === 'pizza' ||
+      this.equippedTool === 'donut' ||
+      this.equippedTool === 'icecream' ||
       this.equippedTool === 'extinguisher' ||
       this.equippedTool === 'c4' ||
       this.equippedTool === 'balloon';
+
+    if (this.consumeAnimTimer > 0) {
+      this.consumeAnimTimer = Math.max(0, this.consumeAnimTimer - dt);
+    }
+    const sipLift = this.consumeAnimTimer > 0 ? Math.sin((this.consumeAnimTimer / 0.85) * Math.PI) : 0;
 
     if (moveSpeed > 0.25) {
       this.animPhase += dt * Math.min(14, 5.5 + moveSpeed * 1.05);
@@ -619,18 +725,26 @@ export class PlayerAvatar {
       this.leftLegPivot.rotation.set(swing, 0, 0);
       this.rightLegPivot.rotation.set(-swing, 0, 0);
       this.leftArmPivot.rotation.set(-swing * 0.85, 0, 0.12);
-      this.rightArmPivot.rotation.set(holdingForwardTool ? -1.15 : swing * 0.85, 0, -0.12);
+      this.rightArmPivot.rotation.set(
+        holdingForwardTool ? -1.15 - sipLift * 0.95 : swing * 0.85,
+        0,
+        sipLift > 0 ? 0.35 * sipLift : -0.12,
+      );
       this.bodyGroup.position.y = baseYOffset + (ridingBoard ? 0 : Math.abs(Math.cos(this.animPhase)) * 0.06);
-      this.headGroup.rotation.y = Math.sin(this.animPhase * 0.5) * 0.05;
+      this.headGroup.rotation.set(sipLift * 0.18, Math.sin(this.animPhase * 0.5) * 0.05, 0);
     } else {
       this.animPhase += dt * 2.2;
       const idle = Math.sin(this.animPhase) * 0.04;
       this.leftLegPivot.rotation.x *= 0.85;
       this.rightLegPivot.rotation.x *= 0.85;
       this.leftArmPivot.rotation.set(idle, 0, 0.14);
-      this.rightArmPivot.rotation.set(holdingForwardTool ? -1.15 : -idle, 0, -0.14);
+      this.rightArmPivot.rotation.set(
+        holdingForwardTool ? -1.15 - sipLift * 0.95 : -idle,
+        0,
+        sipLift > 0 ? 0.35 * sipLift : -0.14,
+      );
       this.bodyGroup.position.y = baseYOffset + idle * 0.3;
-      this.headGroup.rotation.y = Math.sin(this.animPhase * 0.4) * 0.08;
+      this.headGroup.rotation.set(sipLift * 0.18, Math.sin(this.animPhase * 0.4) * 0.08, 0);
     }
   }
 }

@@ -1484,9 +1484,6 @@ export class WayfortMap {
       [14, 24, Math.PI, 0x22c55e, 'assets/models/kenney-cars/hatchback-sports.glb', 'wayfort-civic-rs'],
       [14, 52, Math.PI, 0xef4444, 'assets/models/kenney-cars/suv.glb', 'sierra-titan-suv'],
       [-14, 62, 0, 0xec4899, 'assets/models/vehicles/ferrari.glb', 'scuderia-458-italia'],
-      // Parked right outside your 2-floor Home driveway!
-      [26, 122, Math.PI / 2, 0x06b6d4, 'assets/models/kenney-cars/suv-luxury.glb', 'sierra-titan-suv'],
-      [58, 122, -Math.PI / 2, 0xef4444, 'assets/models/vehicles/ferrari.glb', 'scuderia-458-italia'],
       // Outside Café & Bank & Hospital
       [-50, 114, 0, 0x34d399, 'assets/models/kenney-cars/taxi.glb', 'wayfort-yellow-cab'],
       [-48, 32, Math.PI, 0x6366f1, 'assets/models/kenney-cars/sedan.glb', 'bavaria-m4-sedan'],
@@ -1652,7 +1649,7 @@ export class WayfortMap {
       this.root.add(grp);
     });
 
-    // Cute parked 3D bicycles along sidewalks & canals!
+    // Cute RIDEABLE 3D Dutch Bicycles along sidewalks, canals & right outside your home! (Press [F / E] to ride!)
     const bikeColors = [0xef4444, 0x3b82f6, 0xfacc15, 0x22c55e, 0xec4899];
     const bikeSpots: [number, number, number][] = [
       [-18, 8, 0.4],
@@ -1664,23 +1661,37 @@ export class WayfortMap {
       [21, 195, -0.3],
     ];
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
+    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 });
+    const basketMat = new THREE.MeshStandardMaterial({ color: 0xd4a373, roughness: 0.82 });
     bikeSpots.forEach(([x, z, ry], i) => {
       const b = new THREE.Group();
       b.position.set(x, 0, z);
       b.rotation.y = ry;
       const bMat = new THREE.MeshStandardMaterial({ color: bikeColors[i % bikeColors.length], roughness: 0.35, metalness: 0.4 });
-      for (const wz of [-0.55, 0.55]) {
-        const w = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.05, 8, 14), wheelMat);
+      for (const wz of [-0.6, 0.6]) {
+        const w = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.045, 8, 16), wheelMat);
         w.rotation.y = Math.PI / 2;
         w.position.set(0, 0.36, wz);
         b.add(w);
       }
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.35, 1.05), bMat);
-      frame.position.set(0, 0.65, 0);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 1.1), bMat);
+      frame.position.set(0, 0.64, 0);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.3), leatherMat);
+      seat.position.set(0, 0.94, -0.24);
       const handlebar = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.06, 0.06), frameMat);
-      handlebar.position.set(0, 1.05, 0.42);
-      b.add(frame, handlebar);
+      handlebar.position.set(0, 1.08, 0.42);
+      const basket = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.24), basketMat);
+      basket.position.set(0, 0.92, 0.56);
+      b.add(frame, seat, handlebar, basket);
       this.root.add(b);
+
+      this.parkedCars.push({
+        id: `parked-bike-${i}`,
+        specId: 'amsterdam-city-bike',
+        pos: { x, y: 0.5, z },
+        heading: ry,
+        group: b,
+      });
     });
 
     // 4. Giant Bouncy Colorful Playground Balls you can kick on foot or bump with cars!
