@@ -8,7 +8,7 @@ import {
   Flag,
   Gift,
   Home,
-  MapPin, Menu, X, RotateCcw,
+  MapPin, Maximize2, Menu, Minimize2, X, RotateCcw,
   ParkingSquareOff,
   PlaneTakeoff,
   Radar,
@@ -82,6 +82,65 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
 
   const compact = touchActive || window.matchMedia('(max-width: 1100px), (max-height: 700px)').matches;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [isFs, setIsFs] = useState(false);
+  const [fsTip, setFsTip] = useState(false);
+
+  const isStandalone =
+    (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+    window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  const docEl = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
+  const doc = document as Document & {
+    webkitFullscreenElement?: Element;
+    webkitExitFullscreen?: () => Promise<void>;
+  };
+  const fsSupported = Boolean(docEl.requestFullscreen || docEl.webkitRequestFullscreen);
+
+  const enterFullscreen = async () => {
+    try {
+      if (docEl.requestFullscreen) await docEl.requestFullscreen();
+      else if (docEl.webkitRequestFullscreen) await docEl.webkitRequestFullscreen();
+    } catch {
+      // Ignore browser gesture/fullscreen rejections.
+    }
+  };
+
+  const toggleFullscreen = async () => {
+    if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+      try {
+        if (doc.exitFullscreen) await doc.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+      } catch {
+        // Ignore exit errors.
+      }
+    } else if (fsSupported) {
+      await enterFullscreen();
+    } else {
+      setFsTip(true);
+      setTimeout(() => setFsTip(false), 4500);
+    }
+  };
+
+  useEffect(() => {
+    const sync = () => setIsFs(Boolean(doc.fullscreenElement || doc.webkitFullscreenElement));
+    sync();
+    document.addEventListener('fullscreenchange', sync);
+    document.addEventListener('webkitfullscreenchange', sync);
+    return () => {
+      document.removeEventListener('fullscreenchange', sync);
+      document.removeEventListener('webkitfullscreenchange', sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!touchActive || !fsSupported || isStandalone) return;
+    const onFirstTap = () => {
+      if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+        void enterFullscreen();
+      }
+    };
+    window.addEventListener('pointerdown', onFirstTap, { once: true });
+    return () => window.removeEventListener('pointerdown', onFirstTap);
+  }, [touchActive, fsSupported, isStandalone]);
   const units = useGameStore(s => s.settings.units);
   const speed = units === 'mph' ? telemetry.speedMph : telemetry.speedKmh;
   const { current: license } = getLicenseForXp(xp);
@@ -192,6 +251,19 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
             {Math.round(Math.abs(speed))} {units === 'mph' ? 'миль/ч' : 'км/ч'}
           </span>}
           <div className="flex-1" />
+          {!isStandalone && (fsSupported || touchActive) && (
+            <button
+              aria-label={isFs ? 'Выйти из полного экрана' : 'Полный экран'}
+              onClick={toggleFullscreen}
+            >
+              {isFs ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+            </button>
+          )}
+          {fsTip && (
+            <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 de-glass rounded-xl px-4 py-2 text-xs text-center text-cyan-100 max-w-[90vw] pointer-events-none">
+              Для полного экрана на iPhone: Поделиться → На экран «Домой»
+            </div>
+          )}
           {telemetry.testDriveRemainingSec > 0 &&
             <button onClick={() => engine?.endTestDrive(true)}>Стоп · {telemetry.testDriveRemainingSec} с</button>}
           {(telemetry.isInVehicle || telemetry.isUpsideDown) &&
