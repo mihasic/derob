@@ -1124,29 +1124,7 @@ export class GameEngine {
       }
     }
 
-    // 1c. Pet nearby Street Cat! (Meows, hops with pink hearts & adds to your following cat squad!)
-    if (!this.isInVehicle) {
-      const nearCat = this.cats.getNearestCat(focus, 4.2);
-      if (nearCat) {
-        const res = this.cats.petCat(nearCat.id);
-        this.sound.playCatMeow();
-        this.particles.emitBurst(new THREE.Vector3(nearCat.pos.x, nearCat.pos.y + 0.7, nearCat.pos.z), 0xf472b6, 14);
-        if (res && res.newlyFollowing) {
-          this.syncFollowingCatsToStore();
-          store.addCash(250, 15);
-          const squadMsg =
-            res.totalFollowing > 1
-              ? `Мур-мяу! ${nearCat.name} теперь гуляет вместе с вами (рядом котиков: ${res.totalFollowing}, +€250)`
-              : `Мур-мяу! ${nearCat.name} рад и теперь гуляет рядом с вами (+€250)`;
-          store.pushToast(squadMsg, 'cash');
-        } else {
-          store.pushToast(`Мур-мяу! ${nearCat.name} мурчит! (Нажмите «Не ходи», чтобы отпустить)`, 'info');
-        }
-        return;
-      }
-    }
-
-    // 1d. Talk to nearby NPC townsfolk!
+    // 1c. Talk to nearby NPC townsfolk!
     const nearNpc = this.npcs.getNearestNpc(focus, 5.5);
     if (nearNpc) {
       store.pushToast(`${nearNpc.name} (${nearNpc.role}): «${nearNpc.quote}»`, 'info');
@@ -1188,7 +1166,28 @@ export class GameEngine {
         const vt = this.activeVehiclePhysics.chassisBody.translation();
         if (Math.hypot(vt.x - this.avatarPos.x, vt.z - this.avatarPos.z) < 7.5) {
           this.enterActiveVehicle();
+          return;
         }
+      }
+
+      // Petting is the fallback only when no other interaction is available.
+      const nearCat = this.cats.getNearestCat(focus, 4.2);
+      if (nearCat) {
+        const res = this.cats.petCat(nearCat.id);
+        this.sound.playCatMeow();
+        this.particles.emitBurst(new THREE.Vector3(nearCat.pos.x, nearCat.pos.y + 0.7, nearCat.pos.z), 0xf472b6, 14);
+        if (res && res.newlyFollowing) {
+          this.syncFollowingCatsToStore();
+          store.addCash(250, 15);
+          const squadMsg =
+            res.totalFollowing > 1
+              ? `Мур-мяу! ${nearCat.name} теперь гуляет вместе с вами (рядом котиков: ${res.totalFollowing}, +€250)`
+              : `Мур-мяу! ${nearCat.name} рад и теперь гуляет рядом с вами (+€250)`;
+          store.pushToast(squadMsg, 'cash');
+        } else {
+          store.pushToast(`Мур-мяу! ${nearCat.name} мурчит! (Нажмите «Не ходи», чтобы отпустить)`, 'info');
+        }
+        return;
       }
     }
   }
@@ -1654,6 +1653,7 @@ export class GameEngine {
 
     // Interactive zone proximity prompts
     let prompt: string | null = null;
+    let touchPrompt: string | null = null;
     let inGarage = false;
     if (!modalOpen && !this.raceManager.activeRace) {
       for (const z of this.map.interactiveZones) {
@@ -1668,19 +1668,19 @@ export class GameEngine {
         const nearDoor = this.brookhavenHome.getNearestDoor(focusPos, 3.8);
         if (nearDoor) {
           if (nearDoor.isFront && store.brookhavenHome.doorLocked) {
-            prompt = '🔒 Входная дверь заперта (откройте в меню «Дома»)';
+            prompt = '🔒 Заперто · «Дома»';
           } else {
             prompt = `[E] ${nearDoor.isOpen ? 'Закрыть' : 'Открыть'}: ${nearDoor.label}`;
           }
         } else if (
           Math.hypot(focusPos.x - this.brookhavenHome.safePos.x, focusPos.z - this.brookhavenHome.safePos.z) < 4.5
         ) {
-          prompt = '[E] Открыть домашний сейф (+€8 000)';
+          prompt = '[E] Открыть сейф';
         } else if (
           focusPos.y < 3.0 &&
           Math.hypot(focusPos.x - (BROOKHAVEN_HOME_PLOT_POS.x + 5.4), focusPos.z - (BROOKHAVEN_HOME_PLOT_POS.z + 7.2)) < 3.6
         ) {
-          prompt = '[E] Кухня: взять еду или напиток';
+          prompt = '[E] 🍽️ Перекусить';
         }
       }
       if (!prompt) {
@@ -1692,39 +1692,31 @@ export class GameEngine {
           }
         }
       }
-      if (!prompt && !this.isInVehicle) {
-        const nearCat = this.cats.getNearestCat(focusPos, 4.2);
-        if (nearCat) prompt = `[E] Погладить котика (${nearCat.name})`;
-      }
       if (!prompt) {
         const npc = this.npcs.getNearestNpc(focusPos, 5.5);
-        if (npc) prompt = `[E] Поговорить: ${npc.name} (${npc.role})`;
+        if (npc) prompt = `[E] 💬 ${npc.name}`;
       }
       if (!prompt && !this.isInVehicle) {
         const nearParked = this.getNearestEnterableParkedCar(6.8);
-        if (nearParked) {
-          const nearSpec = getVehicleSpec(nearParked.specId);
-          const rideVerb =
-            nearSpec.category === 'Bicycle' || nearSpec.category === 'Motorcycle'
-              ? 'Сесть на'
-              : 'Сесть за руль:';
-          prompt = `[F / E] ${rideVerb} ${nearSpec.name}`;
-        } else if (this.activeVehiclePhysics) {
-          const vt = this.activeVehiclePhysics.chassisBody.translation();
-          if (Math.hypot(vt.x - this.avatarPos.x, vt.z - this.avatarPos.z) < 7.5) {
-            const actSpec = this.activeVehicleEntity?.spec;
-            const rideVerb =
-              actSpec?.category === 'Bicycle' || actSpec?.category === 'Motorcycle'
-                ? 'Сесть на'
-                : 'Сесть за руль:';
-            prompt = `[F / E] ${rideVerb} ${actSpec?.name ?? 'Авто'}`;
-          }
+        const vehicle = this.activeVehiclePhysics?.chassisBody.translation();
+        if (nearParked || (vehicle && Math.hypot(vehicle.x - this.avatarPos.x, vehicle.z - this.avatarPos.z) < 7.5)) {
+          const spec = nearParked ? getVehicleSpec(nearParked.specId) : this.activeVehicleEntity?.spec;
+          const bike = spec?.category === 'Bicycle' || spec?.category === 'Motorcycle';
+          prompt = `[F / E] ${bike ? 'Сесть на' : 'За руль ·'} ${spec?.name ?? 'Авто'}`;
+          touchPrompt = bike ? (spec.category === 'Bicycle' ? '🚲 Сесть' : '🏍️ Сесть') : '🚗 Сесть за руль';
         }
+      }
+      if (!prompt && nearCatForUi) {
+        prompt = `[E] 🐾 Погладить · ${nearCatForUi.name}`;
+        touchPrompt = '🐾 Погладить';
       }
     }
     const nearby = field.nearby(this.avatarPos);
-    if (nearby && !this.isInVehicle && !modalOpen && !this.testDriveSpecId && !this.raceManager.activeRace)
-      prompt = '[F / E] Сесть за штурвал • ' + nearby.name;
+    if (nearby && !this.isInVehicle && !modalOpen && !this.testDriveSpecId && !this.raceManager.activeRace) {
+      prompt = '[F / E] За штурвал · ' + nearby.name;
+      touchPrompt = '✈️ За штурвал';
+    }
+    telemetry.touchPrompt = touchPrompt ?? prompt?.replace(/^\[E\] /, '') ?? null;
     telemetry.nearPrompt = prompt;
     telemetry.inGarageBay = inGarage;
 

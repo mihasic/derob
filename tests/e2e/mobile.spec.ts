@@ -14,7 +14,7 @@ test('phone controls stay reachable after rotation and support two thumbs', asyn
   await expect(page.getByTestId('touch-gas')).toBeVisible();
   const client = await page.context().newCDPSession(page);
   for (const [width, height] of [[320, 568], [393, 852], [852, 393]]) {
-    await page.setViewportSize({ width, height });
+    await client.send('Emulation.setDeviceMetricsOverride', { width, height, mobile: true, deviceScaleFactor: 1 });
     const points = await page.getByTestId('touch-driving-controls').locator('button').evaluateAll(buttons =>
       buttons.map(button => {
         const rect = button.getBoundingClientRect();
@@ -32,4 +32,23 @@ test('phone controls stay reachable after rotation and support two thumbs', asyn
     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await expect(page.getByTestId('touch-gas')).not.toHaveClass(/scale-95/);
   }
+});
+
+test('a nearby cat does not replace the car entry prompt after exiting', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('touch-joystick')).toBeVisible();
+  await page.evaluate(() => {
+    const { engine } = window.__DEROB__;
+    engine.cats.petCat(engine.cats.cats[0].id);
+    engine.enterActiveVehicle();
+    engine.teleportTo({ x: 0, y: 0.6, z: 50 }, 0);
+  });
+  await expect(page.getByTestId('touch-driving-controls')).toBeVisible();
+  await page.getByRole('button', { name: 'Выйти', exact: true }).tap();
+  await expect.poll(() => page.evaluate(() => {
+    const { telemetry } = window.__DEROB__ as unknown as { telemetry: { nearFollowingCat: unknown } };
+    return Boolean(telemetry.nearFollowingCat);
+  })).toBe(true);
+  await page.getByRole('button', { name: '🚗 Сесть за руль', exact: true }).tap();
+  await expect(page.getByTestId('touch-driving-controls')).toBeVisible();
 });

@@ -275,14 +275,14 @@ export class BrookhavenTown {
       {
         id: 'spot-bank-vault',
         kind: 'bank_vault',
-        label: '[E] Взломать хранилище банка (C4 или ключ-карта)',
+        label: '[E] Взломать сейф',
         pos: { x: cx, y: 0.5, z: cz - 1.5 },
         radius: 6,
       },
       {
         id: 'spot-bank-loot',
         kind: 'bank_loot',
-        label: '[E] Забрать золото и евро (+€35 000!)',
+        label: '[E] 💰 Забрать €35 000',
         pos: { x: cx, y: 0.5, z: cz - 7.0 },
         radius: 5.5,
       },
@@ -343,14 +343,14 @@ export class BrookhavenTown {
       {
         id: 'spot-hospital-bed',
         kind: 'hospital_bed',
-        label: '[E] Отдохнуть и восстановить силы в больнице',
+        label: '[E] ❤️ Восстановить силы',
         pos: { x: cx, y: 0.5, z: cz - 4.5 },
         radius: 6,
       },
       {
         id: 'spot-hospital-secret',
         kind: 'hospital_secret',
-        label: '[E] Осмотреть секретную рентген-панель',
+        label: '[E] Осмотреть рентген',
         pos: { x: cx + 10, y: 0.5, z: cz - 4 },
         radius: 5.5,
       },
@@ -398,7 +398,7 @@ export class BrookhavenTown {
     this.spots.push({
       id: 'spot-police-cells',
       kind: 'police_cells',
-      label: '[E] Открыть/закрыть камеры и вступить в полицию',
+      label: '[E] 🚓 Полиция · Камеры',
       pos: { x: cx + 4, y: 0.5, z: cz - 1 },
       radius: 6.5,
     });
@@ -441,7 +441,7 @@ export class BrookhavenTown {
     this.spots.push({
       id: 'spot-fire-alarm',
       kind: 'fire_alarm',
-      label: '[E] Тревога пожарной части и смена роли на пожарного',
+      label: '[E] 🚒 Поднять тревогу',
       pos: { x: cx + 7, y: 0.5, z: cz + 3 },
       radius: 6,
     });
@@ -550,7 +550,7 @@ export class BrookhavenTown {
     this.spots.push({
       id: 'spot-cafe-coffee',
       kind: 'cafe_coffee',
-      label: '[E] Меню кафе: кофе, газировка и еда!',
+      label: '[E] ☕ Меню',
       pos: { x: cx, y: 0.5, z: cz - 1 },
       radius: 7.5,
     });
@@ -615,7 +615,7 @@ export class BrookhavenTown {
     this.spots.push({
       id: 'spot-school-board',
       kind: 'school_board',
-      label: '[E] Посетить урок в лицее (+€2 000 стипендия)',
+      label: '[E] 📚 На урок',
       pos: { x: cx, y: 0.5, z: cz - 3 },
       radius: 7,
     });
@@ -644,7 +644,7 @@ export class BrookhavenTown {
     this.spots.push({
       id: 'spot-fountain-secret',
       kind: 'fountain_secret',
-      label: '[E] Открыть секретный люк под фонтаном (+€12 000!)',
+      label: '[E] Открыть люк',
       pos: { x: -34, y: 0.5, z: -14 },
       radius: 5.5,
     });

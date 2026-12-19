@@ -261,7 +261,7 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
           )}
           {fsTip && (
             <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 de-glass rounded-xl px-4 py-2 text-xs text-center text-cyan-100 max-w-[90vw] pointer-events-none">
-              Для полного экрана на iPhone: Поделиться → На экран «Домой»
+              Поделиться → На экран «Домой»
             </div>
           )}
           {telemetry.testDriveRemainingSec > 0 &&
@@ -289,7 +289,7 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
             {telemetry.hasActiveVehicle && !telemetry.isInVehicle && <button onClick={() => engine?.despawnActiveVehicle()}>Убрать машину</button>}
           </nav>}
           {!menuOpen && telemetry.nearPrompt && Math.abs(speed) < 5 &&
-            <button className="absolute top-full mt-2 right-0" onClick={() => engine?.input.emit('interactZone')}>{telemetry.nearPrompt}</button>}
+            <button className="absolute top-full mt-2 right-0" onClick={() => engine?.input.emit('interactZone')}>{touchActive ? telemetry.touchPrompt : telemetry.nearPrompt}</button>}
         </div>
       )}
       {!compact && !hideFreeRoamHud && (
@@ -608,7 +608,7 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
                 data-testid="flip-car-btn"
                 className="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-110 text-slate-950 font-racing font-bold text-base shadow-[0_0_32px_rgba(249,115,22,0.75)] border-2 border-white/70 animate-pulse flex items-center gap-2 transition"
               >
-                🔄 ПЕРЕВЕРНУТЬ НА КОЛЁСА [R]
+                🔄 На колёса [R]
               </button>
               <button
                 onClick={() => engineRef.current?.recoverOrCheckpointReset(true)}
@@ -651,7 +651,7 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
                   data-testid="dismiss-near-cat-btn"
                   className="de-glass rounded-2xl px-4 py-2.5 border-rose-400/60 bg-rose-500/20 hover:bg-rose-500/35 text-sm font-bold text-rose-100 shadow-lg transition"
                 >
-                  🐾 Сказать «не ходи» ({telemetry.nearFollowingCat.name})
+                  🐾 Отпустить · {telemetry.nearFollowingCat.name}
                 </button>
               )}
             </div>

@@ -45,6 +45,7 @@ export interface LiveTelemetry {
   } | null;
 
   // World Context
+  touchPrompt: string | null;
   nearPrompt: string | null;
   nearFollowingCat: { id: string; name: string } | null;
   followingCats: { id: string; name: string }[];
@@ -110,6 +111,7 @@ export const telemetry: LiveTelemetry = {
   lastCashPopup: null,
   actionBanner: null,
 
+  touchPrompt: null,
   nearPrompt: null,
   nearFollowingCat: null,
   followingCats: [],

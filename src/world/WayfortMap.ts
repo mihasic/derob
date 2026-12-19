@@ -809,7 +809,7 @@ export class WayfortMap {
     this.interactiveZones.push({
       id: 'zone-dealership',
       kind: 'dealership',
-      label: '[E] Открыть автосалон',
+      label: '[E] 🚗 Автосалон',
       pos: { x: 0, y: 0.5, z: -42 },
       radius: 14,
     });
@@ -846,7 +846,7 @@ export class WayfortMap {
     this.interactiveZones.push({
       id: 'zone-garage-main',
       kind: 'garage',
-      label: '[E] Войти в тюнинг-гараж',
+      label: '[E] 🔧 Тюнинг',
       pos: { x: 54, y: 0.5, z: -62 },
       radius: 12,
     });
@@ -995,7 +995,7 @@ export class WayfortMap {
     this.interactiveZones.push({
       id: 'zone-houses-dealership',
       kind: 'houses_dealership',
-      label: '[E] Открыть каталог домов и вилл',
+      label: '[E] 🏠 Дома',
       pos: { x: 460, y: 0.5, z: -430 },
       radius: 14,
     });
@@ -1050,7 +1050,7 @@ export class WayfortMap {
     this.interactiveZones.push({
       id: 'zone-boats-dealership',
       kind: 'boats_dealership',
-      label: '[E] Открыть салон катеров',
+      label: '[E] 🚤 Катера',
       pos: { x: 740, y: 0.5, z: 740 },
       radius: 15,
     });
@@ -1088,7 +1088,7 @@ export class WayfortMap {
     this.interactiveZones.push({
       id: 'zone-aircraft-dealership',
       kind: 'aircraft_dealership',
-      label: '[E] Открыть салон авиации и вертолётов',
+      label: '[E] ✈️ Авиация',
       pos: { x: 0, y: 0.5, z: 1195 },
       radius: 16,
     });
@@ -1107,7 +1107,7 @@ export class WayfortMap {
     this.interactiveZones.push({
       id: 'zone-police-hq',
       kind: 'police_hq',
-      label: '[E] Перейти в полицию',
+      label: '[E] 🚓 В полицию',
       pos: { x: -120, y: 0.5, z: 110 },
       radius: 14,
     });
@@ -1124,7 +1124,7 @@ export class WayfortMap {
     this.interactiveZones.push({
       id: 'zone-outlaw-hideout',
       kind: 'outlaw_hideout',
-      label: '[E] Склад в порту — сдать добычу',
+      label: '[E] 💰 Сдать добычу',
       pos: { x: 660, y: 0.5, z: -120 },
       radius: 16,
     });
@@ -1175,7 +1175,7 @@ export class WayfortMap {
       this.interactiveZones.push({
         id: `race-portal-${race.id}`,
         kind: 'race',
-        label: `[E] Старт гонки: ${race.name}`,
+        label: `[E] 🏁 ${race.name}`,
         pos: race.startPos,
         radius: 13,
         raceId: race.id,

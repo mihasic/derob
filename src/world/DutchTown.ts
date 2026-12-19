@@ -631,7 +631,7 @@ export function buildDutchTown(
   interactiveZones.push({
     id: 'zone-garage-molendam',
     kind: 'garage',
-    label: '[E] Войти в тюнинг-гараж',
+    label: '[E] 🔧 Тюнинг',
     pos: { x: -1374, y: 0.5, z: 42 },
     radius: 12,
   });

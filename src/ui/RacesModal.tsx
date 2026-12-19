@@ -155,7 +155,7 @@ export const LiveRaceHUD: React.FC<Props> = ({ engineRef }) => {
 
           {telemetry.raceMissedWarning && (
             <div className="px-4 py-1.5 rounded-xl bg-rose-600/90 text-white text-xs font-bold animate-pulse">
-              Съехали с трассы! Нажмите [R] для возврата к контрольной точке
+              ↩ Вернитесь на трассу
             </div>
           )}
         </div>

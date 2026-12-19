@@ -532,10 +532,12 @@ test.describe('Driving Empire Web — Full E2E & Visual Audit', () => {
       }).__DEROB__;
       const c0 = h.engine.cats.cats[0];
       h.teleport({ x: c0.pos.x, y: 0.05, z: c0.pos.z + 1.5 }, Math.PI);
+      // Teleport also brings the active car within entry range. Park it away from the cat.
+      window.__DEROB__.engine.activeVehiclePhysics?.teleport({ x: 0, y: 0.6, z: 50 }, 0);
       return h.engine.cats.cats.length;
     });
     expect(catCount).toBeGreaterThanOrEqual(16);
-    await page.waitForTimeout(200);
+    await expect(page.getByRole('button', { name: /Погладить/ })).toBeVisible();
     await page.keyboard.press('KeyE');
     await page.waitForTimeout(250);
     const cashAfterCat = await page.evaluate(
@@ -672,6 +674,8 @@ test.describe('Driving Empire Web — Full E2E & Visual Audit', () => {
       }).__DEROB__;
       const c1 = h.engine.cats.cats[1];
       h.teleport({ x: c1.pos.x, y: 0.05, z: c1.pos.z + 1.5 }, Math.PI);
+      // Teleport also brings the active car within entry range. Park it away from the cat.
+      window.__DEROB__.engine.activeVehiclePhysics?.teleport({ x: 0, y: 0.6, z: 50 }, 0);
     });
     await page.waitForTimeout(200);
     await page.keyboard.press('KeyE');
