@@ -51,8 +51,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          [[ $head == "$GITHUB_SHA" ]] || { echo "Superseded by $head"; exit 1; }
           tag="arcade-$GITHUB_SHA"
           if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" game.zip -R "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --title "$tag" --notes "Static arcade build of $GITHUB_SHA" --latest=false
           fi
+  notify:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Request refresh of this game only
+        env:
+          GAME: ${{ github.event.repository.name }}
+          HOOK_KEY: ${{ secrets.ARCADE_HOOK_KEY }}
+        run: |
+          test -n "$HOOK_KEY"
+          stamp=$(date +%s)
+          signature=$(node -e 'const { GAME, HOOK_KEY } = process.env; console.log(require("node:crypto").createHmac("sha256",HOOK_KEY).update(GAME+":"+process.argv[1]).digest("hex"))' "$stamp")
+          curl --fail --silent --show-error --retry 4 --retry-delay 10 --max-time 90 \
+            -H "X-Commit: $GITHUB_SHA" -H "X-Time: $stamp" -H "X-Signature: $signature" \
+            --data '' "https://poepsik.fly.dev/hooks/$GAME"
