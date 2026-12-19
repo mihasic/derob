@@ -1,3 +1,4 @@
+import { isIPad } from '../engine/display';
 import { create } from 'zustand';
 import { profileStorage } from './profileStorage';
 import { persist, createJSONStorage } from 'zustand/middleware';
@@ -232,7 +233,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   units: 'kmh',
   transmissionDefault: 'auto',
   timeOfDay: 'noon',
-  graphicsQuality: 'high',
+  graphicsQuality: isIPad ? 'medium' : 'high',
   showMinimap: true,
   minimapRotate: true,
   trafficEnabled: true,

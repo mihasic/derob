@@ -1734,7 +1734,7 @@ export class WayfortMap {
       );
       glow.rotation.x = -Math.PI / 2;
       glow.position.y = 0.05;
-      car.add(glow);
+
       this.root.add(car);
 
       const parkedBody = this.physics.addStaticBox(px, 0.8, pz, 1.05, 0.8, 2.25, ry);
@@ -1747,16 +1747,29 @@ export class WayfortMap {
         colliderBody: parkedBody,
       });
 
-      this.assets.loadClonedScene(glbUrl).then((mdl) => {
-        if (!mdl) return;
-        if (glbUrl.includes('ferrari.glb')) {
-          mdl.rotation.y = Math.PI;
-          mdl.scale.setScalar(1.0);
-        } else {
-          mdl.scale.setScalar(1.7);
-        }
-        car.add(mdl);
+      // Keep interaction and collider state on the parent, independent of visual LOD.
+      const lod = new THREE.LOD();
+      car.add(lod);
+      const addModel = (model: THREE.Group, distance: number) => {
+        const level = new THREE.Group();
+        level.add(model, glow.clone());
+        lod.addLevel(level, distance, 0.1);
+      };
+      const exotic = glbUrl.includes('ferrari.glb');
+      const distantUrl = exotic ? 'assets/models/kenney-cars/race.glb' : glbUrl;
+      this.assets.loadClonedScene(distantUrl, { detailedWheels: false }).then((model) => {
+        if (!model) return;
+        model.scale.setScalar(1.7);
+        addModel(model, exotic ? 24 : 0);
+        lod.addLevel(new THREE.Group(), 350, 0.05);
       });
+      if (exotic) {
+        this.assets.loadClonedScene(glbUrl).then((model) => {
+          if (!model) return;
+          model.rotation.y = Math.PI;
+          addModel(model, 0);
+        });
+      }
     });
 
     // --- PINE FOREST HILLS & COASTAL BEACH UMBRELLAS (InstancedMesh) ---

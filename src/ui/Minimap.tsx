@@ -14,8 +14,11 @@ export const Minimap: React.FC = () => {
     if (!showMinimap) return;
     let raf = 0;
 
-    const draw = () => {
+    let lastDraw = -Infinity;
+    const draw = (now: number) => {
       raf = requestAnimationFrame(draw);
+      if (now - lastDraw < 1000 / 30 - 1) return;
+      lastDraw = now;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext('2d');

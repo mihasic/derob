@@ -52,3 +52,28 @@ test('a nearby cat does not replace the car entry prompt after exiting', async (
   await page.getByRole('button', { name: '🚗 Сесть за руль', exact: true }).tap();
   await expect(page.getByTestId('touch-driving-controls')).toBeVisible();
 });
+
+test.describe('iPad desktop browsing mode', () => {
+  test.use({
+    viewport: { width: 1080, height: 810 },
+    deviceScaleFactor: 2,
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15',
+  });
+
+  test('limits the drawing buffer and respects low graphics after rotation', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => window.__DEROB__?.engine.renderer.info.render.calls > 0);
+    const initial = await page.evaluate(() => {
+      const { engine, store } = window.__DEROB__;
+      return [store.getState().settings.graphicsQuality, engine.renderer.domElement.width];
+    });
+    expect(initial[0]).toBe('medium');
+    expect(initial[1]).toBeLessThanOrEqual(1080);
+    await page.evaluate(() => window.__DEROB__.store.getState().updateSettings({ graphicsQuality: 'low' }));
+    await page.setViewportSize({ width: 810, height: 1080 });
+    await expect.poll(() => page.evaluate(() => {
+      const { renderer } = window.__DEROB__.engine;
+      return renderer.domElement.clientWidth === 810 && renderer.getPixelRatio() <= 0.875;
+    })).toBe(true);
+  });
+});

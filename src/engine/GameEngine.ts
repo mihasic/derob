@@ -1,3 +1,4 @@
+import { isIPad } from './display';
 import { HALF_WORLD, dryLand } from '../world/FlightRegion';
 import { Parachute } from '../entities/Parachute';
 import * as THREE from 'three';
@@ -127,6 +128,12 @@ export class GameEngine {
   private fpsTimer = 0;
   private resolutionPressure = 0;
 
+  private pixelCeiling() {
+    const quality = useGameStore.getState().settings.graphicsQuality;
+    const cap = isIPad ? (quality === 'low' ? 0.875 : 1) : 1.5;
+    return Math.min(window.devicePixelRatio || 1, cap);
+  }
+
   private adaptResolution(fps: number) {
     // Require sustained pressure or headroom before reallocating the drawing buffer.
     const direction = fps < 42 ? -1 : fps >= 58 ? 1 : 0;
@@ -135,8 +142,8 @@ export class GameEngine {
     if (this.resolutionPressure > -3 && this.resolutionPressure < 12) return;
     this.resolutionPressure = 0;
     const current = this.renderer.getPixelRatio();
-    const ceiling = Math.min(window.devicePixelRatio || 1, 1.5);
-    const next = Math.min(ceiling, Math.max(1, current + direction * 0.25));
+    const ceiling = this.pixelCeiling();
+    const next = Math.min(ceiling, Math.max(isIPad ? 0.625 : 1, current + direction * (isIPad ? 0.125 : 0.25)));
     if (next !== current) this.renderer.setPixelRatio(next);
   }
 
@@ -145,10 +152,10 @@ export class GameEngine {
     this.camera = new THREE.PerspectiveCamera(62, container.clientWidth / Math.max(1, container.clientHeight), 0.15, 3200);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isIPad,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    this.renderer.setPixelRatio(this.pixelCeiling());
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1336,7 +1343,13 @@ export class GameEngine {
     const allowDrivingControl = this.isInVehicle && !modalOpen && !this.raceManager.isCountdown;
 
     // Apply settings to Lighting & Audio
-    this.lighting.setShadowQuality(store.settings.graphicsQuality);
+    const ceiling = this.pixelCeiling();
+    if (this.renderer.getPixelRatio() > ceiling) this.renderer.setPixelRatio(ceiling);
+    // Also protect existing saves that started on High. Restore shadows as FPS recovers.
+    const ratio = this.renderer.getPixelRatio();
+    const quality = store.settings.graphicsQuality;
+    this.lighting.setShadowQuality(isIPad && ratio <= 0.75 ? 'low' :
+      isIPad && ratio < 1 && quality === 'high' ? 'medium' : quality);
     this.sound.setVolumes(store.settings.masterVolume, store.settings.engineVolume, store.settings.sfxVolume);
     this.refreshHouseDisplays();
     this.updateDealershipPreview();

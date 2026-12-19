@@ -1,5 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 
+// StrictMode can start a second world while the WASM module is still loading.
+let rapierReady: Promise<void> | undefined;
+
 export class PhysicsWorld {
   public world!: RAPIER.World;
   public rapier = RAPIER;
@@ -7,7 +10,7 @@ export class PhysicsWorld {
   private readonly fixedDt = 1 / 60;
 
   async init() {
-    await RAPIER.init();
+    await (rapierReady ??= RAPIER.init());
     this.world = new RAPIER.World({ x: 0, y: -15.5, z: 0 });
     this.world.timestep = this.fixedDt;
   }

@@ -300,7 +300,10 @@ export class NPCManager {
       n.pos.set(nx, n.homePos.y, nz);
       n.group.position.copy(n.pos);
       if (focusPos) {
-        n.nameplate.visible = Math.hypot(nx - focusPos.x, nz - focusPos.z) < 42;
+        const distanceSq = (nx - focusPos.x) ** 2 + (nz - focusPos.z) ** 2;
+        n.group.visible = distanceSq < 180 ** 2;
+        if (!n.group.visible) continue;
+        n.nameplate.visible = distanceSq < 42 ** 2;
       }
       if (Math.hypot(dx, dz) > 0.001) {
         n.group.rotation.y = Math.atan2(dx, dz);

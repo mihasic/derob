@@ -41,7 +41,7 @@ export class AssetManager {
     return p;
   }
 
-  async loadClonedScene(url: string): Promise<THREE.Group | null> {
+  async loadClonedScene(url: string, { detailedWheels = true } = {}): Promise<THREE.Group | null> {
     const gltf = await this.loadGLTF(url);
     if (!gltf) return null;
     const clone = gltf.scene.clone(true);
@@ -58,7 +58,7 @@ export class AssetManager {
         }
       }
     });
-    if (url.includes('kenney-cars/')) fitRoadWheels(clone);
+    if (detailedWheels && url.includes('kenney-cars/')) fitRoadWheels(clone);
     return clone;
   }
 

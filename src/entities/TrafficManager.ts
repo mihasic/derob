@@ -41,7 +41,7 @@ export class TrafficManager {
       'assets/models/kenney-cars/suv-luxury.glb',
     ];
     for (let i = 0; i < this.cars.length; i++) {
-      const mdl = await this.assets.loadClonedScene(glbPool[i % glbPool.length]);
+      const mdl = await this.assets.loadClonedScene(glbPool[i % glbPool.length], { detailedWheels: false });
       if (!mdl) continue;
       mdl.scale.setScalar(1.68);
       const wheels:THREE.Object3D[]=[];
@@ -318,6 +318,9 @@ export class TrafficManager {
         car.z = pose.z;
         car.heading = pose.heading;
       }
+      // Keep simulating routes outside the visual range.
+      car.mesh.visible = !playerPos || (car.x - playerPos.x) ** 2 + (car.z - playerPos.z) ** 2 < 350 ** 2;
+      if (!car.mesh.visible) continue;
       car.wheels?.forEach(w => { w.rotation.x += car.speedMs*yieldFactor*dt/.504; });
       car.mesh.position.set(car.x, 0.082, car.z);
       car.mesh.rotation.y = car.heading;
