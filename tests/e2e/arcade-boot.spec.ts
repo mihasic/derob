@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 // Software WebGL on hosted runners is too slow for wall-clock driving assertions.
-test.use({ viewport: { width: 640, height: 360 } });
+test.use({ viewport: { width: 1120, height: 730 } });
 test('arcade release boots the production scene', async ({ page }) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
