@@ -7,8 +7,6 @@ import {
   Car,
   Flame,
   Hand,
-  Lightbulb,
-  Volume2,
   Zap,
 } from 'lucide-react';
 import type { GameEngine } from '../engine/GameEngine';
@@ -21,7 +19,7 @@ interface Props {
 
 export function isTouchDeviceDetected(): boolean {
   if (typeof window === 'undefined') return false;
-  return 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  return window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 }
 
 /**
@@ -74,27 +72,27 @@ export const TouchControls: React.FC<Props> = ({ engineRef }) => {
 
   // Reset touch inputs when disabled or modal opens
   useEffect(() => {
-    if (!enabled || activeModal !== 'none' || raceResult !== null) {
-      setSteerLeft(false);
-      setSteerRight(false);
-      setGasActive(false);
-      setBrakeActive(false);
-      setNitroActive(false);
-      setDriftActive(false);
-      setStickKnob({ x: 0, y: 0 });
-      const inp = engineRef.current?.input.state;
-      if (inp) {
-        inp.touchSteer = 0;
-        inp.touchThrottle = 0;
-        inp.touchBrake = 0;
-        inp.touchBoost = false;
-        inp.touchHandbrake = false;
-        inp.touchMoveX = 0;
-        inp.touchMoveY = 0;
-        inp.touchJump = false;
-      }
+    setSprintActive(false);
+    stickPointerId.current = null;
+    setSteerLeft(false);
+    setSteerRight(false);
+    setGasActive(false);
+    setBrakeActive(false);
+    setNitroActive(false);
+    setDriftActive(false);
+    setStickKnob({ x: 0, y: 0 });
+    const inp = engineRef.current?.input.state;
+    if (inp) {
+      inp.touchSteer = 0;
+      inp.touchThrottle = 0;
+      inp.touchBrake = 0;
+      inp.touchBoost = false;
+      inp.touchHandbrake = false;
+      inp.touchMoveX = 0;
+      inp.touchMoveY = 0;
+      inp.touchJump = false;
     }
-  }, [enabled, activeModal, raceResult, engineRef]);
+  }, [enabled, activeModal, raceResult, engineRef, inVehicle]);
 
   if (!enabled || activeModal !== 'none' || raceResult !== null) return null;
 
@@ -133,40 +131,7 @@ export const TouchControls: React.FC<Props> = ({ engineRef }) => {
   if (inVehicle) {
     return (
       <div className="fixed inset-0 pointer-events-none z-25 select-none touch-none" data-testid="touch-driving-controls">
-        {/* BOTTOM-LEFT: Ergonomic Tablet Steering Pads + Horn & Lights */}
-        <div className="fixed bottom-5 left-5 pointer-events-auto flex flex-col gap-2.5">
-          <div className="flex items-center gap-2">
-            <button
-              onPointerDown={(e) => {
-                e.preventDefault();
-                if (engineRef.current) engineRef.current.input.state.horn = true;
-              }}
-              onPointerUp={() => {
-                if (engineRef.current) engineRef.current.input.state.horn = false;
-              }}
-              onPointerCancel={() => {
-                if (engineRef.current) engineRef.current.input.state.horn = false;
-              }}
-              className="de-glass rounded-xl px-3.5 py-2 text-xs font-bold text-slate-200 active:bg-cyan-500/35 flex items-center gap-1.5 touch-none"
-            >
-              <Volume2 className="w-4 h-4 text-cyan-400" /> Сигнал
-            </button>
-            <button
-              onClick={() => engineRef.current?.input.emit('toggleHeadlights')}
-              className="de-glass rounded-xl px-3.5 py-2 text-xs font-bold text-slate-200 active:bg-sky-500/35 flex items-center gap-1.5 touch-none"
-            >
-              <Lightbulb className="w-4 h-4 text-amber-300" /> Фары
-            </button>
-            <button
-              onClick={() => engineRef.current?.recoverOrCheckpointReset()}
-              data-testid="touch-flip-btn"
-              className="de-glass rounded-xl px-3.5 py-2 text-xs font-bold text-amber-300 active:bg-amber-500/35 flex items-center gap-1.5 touch-none"
-            >
-              🔄 На колёса
-            </button>
-          </div>
-
-          <div className="flex items-center gap-3">
+        <div className="ride-steering">
             <button
               data-testid="touch-steer-left"
               onPointerDown={(e) => {
@@ -202,11 +167,8 @@ export const TouchControls: React.FC<Props> = ({ engineRef }) => {
             >
               <ArrowRight className="w-10 h-10" />
             </button>
-          </div>
         </div>
-
-        {/* BOTTOM-RIGHT (Left of Speedometer): Multi-touch Gas, Brake/Rev, Nitro & Drift Pedals */}
-        <div className="fixed bottom-5 right-[272px] pointer-events-auto flex items-end gap-3">
+        <div className="ride-pedals">
           {/* Drift + Nitro Column */}
           <div className="flex flex-col gap-2.5">
             <button
@@ -312,7 +274,7 @@ export const TouchControls: React.FC<Props> = ({ engineRef }) => {
           if (stickPointerId.current === e.pointerId) resetStick();
         }}
         onPointerCancel={resetStick}
-        className="fixed bottom-16 left-6 pointer-events-auto w-36 h-36 rounded-full de-glass border-2 border-white/20 flex items-center justify-center touch-none"
+        className="ride-stick fixed pointer-events-auto w-36 h-36 rounded-full de-glass border-2 border-white/20 flex items-center justify-center touch-none"
       >
         <div
           className="w-14 h-14 rounded-full bg-gradient-to-br from-cyan-400 to-blue-600 border-2 border-white/70 shadow-lg pointer-events-none"
@@ -321,7 +283,7 @@ export const TouchControls: React.FC<Props> = ({ engineRef }) => {
       </div>
 
       {/* BOTTOM-RIGHT: Jump, Sprint & Drive Action Buttons */}
-      <div className="fixed bottom-6 right-6 pointer-events-auto flex items-end gap-3">
+      <div className="ride-actions">
         <button
           onClick={() => setSprintActive((s) => !s)}
           className={`w-18 h-18 rounded-2xl border-2 flex flex-col items-center justify-center gap-0.5 font-racing font-bold text-[11px] touch-none ${

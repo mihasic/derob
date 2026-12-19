@@ -8,7 +8,7 @@ import {
   Flag,
   Gift,
   Home,
-  MapPin,
+  MapPin, Menu, X, RotateCcw,
   ParkingSquareOff,
   PlaneTakeoff,
   Radar,
@@ -80,6 +80,10 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
 
   const touchActive = touchControls === 'on' || (touchControls === 'auto' && isTouchDeviceDetected());
 
+  const compact = touchActive || window.matchMedia('(max-width: 1100px), (max-height: 700px)').matches;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const units = useGameStore(s => s.settings.units);
+  const speed = units === 'mph' ? telemetry.speedMph : telemetry.speedKmh;
   const { current: license } = getLicenseForXp(xp);
   const hasClaimableRewards = quests.some((q) => !q.claimed && q.progress >= q.target);
   const activeQuest = quests.find((q) => !q.claimed);
@@ -179,7 +183,44 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
   return (
     <div className="fixed inset-0 pointer-events-none z-20">
       {/* Free-Roam HUD */}
-      {!hideFreeRoamHud && (
+      {compact && activeModal === 'none' && !telemetry.raceActive && (
+        <div className="ride-bar fixed flex items-center gap-2 text-xs font-bold">
+          <button aria-label="Меню" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>
+            {menuOpen ? <X /> : <Menu />}
+          </button>
+          {telemetry.isInVehicle && <span className="de-glass rounded-xl px-3 py-2 tabular-nums">
+            {Math.round(Math.abs(speed))} {units === 'mph' ? 'миль/ч' : 'км/ч'}
+          </span>}
+          <div className="flex-1" />
+          {telemetry.testDriveRemainingSec > 0 &&
+            <button onClick={() => engine?.endTestDrive(true)}>Стоп · {telemetry.testDriveRemainingSec} с</button>}
+          {(telemetry.isInVehicle || telemetry.isUpsideDown) &&
+            <button aria-label="На колёса" data-testid="touch-flip-btn" onClick={() => engine?.recoverOrCheckpointReset()}><RotateCcw size={20} /></button>}
+          {telemetry.isInVehicle && <button onClick={() => engine?.toggleEnterExitVehicle()}>Выйти</button>}
+          {menuOpen && <nav className="absolute top-full mt-2 left-0 de-glass rounded-xl grid grid-cols-2 p-2 overflow-y-auto pointer-events-auto"
+            onClick={e => { if ((e.target as Element).closest('button')) setMenuOpen(false); }}>
+            <span className="col-span-2 p-2 text-emerald-300">€{cash.toLocaleString()} · {license.name}</span>
+            {dockItems.map(({id, icon: Icon, label, color}) =>
+              <button key={id} onClick={() => setActiveModal(id)}><Icon className={`w-4 h-4 ${color}`} />{label}</button>)}
+            <button onClick={() => engine?.teleportToHome()}>Домой</button>
+            <button onClick={() => engine?.teleportToAirport()}>Аэропорт</button>
+            <button onClick={() => engine?.input.emit('toggleHeadlights')}>Фары</button>
+            {telemetry.isInVehicle && <button
+              onPointerDown={e => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                if (engine) engine.input.state.horn = true;
+              }}
+              onLostPointerCapture={() => { if (engine) engine.input.state.horn = false; }}
+            >Сигнал</button>}
+            <button onClick={() => engine?.recoverOrCheckpointReset(true)}>Разворот</button>
+            {equippedToolInfo && equippedTool !== 'none' && <button onClick={() => engine?.useEquippedTool()}>{equippedToolInfo.label}</button>}
+            {telemetry.hasActiveVehicle && !telemetry.isInVehicle && <button onClick={() => engine?.despawnActiveVehicle()}>Убрать машину</button>}
+          </nav>}
+          {!menuOpen && telemetry.nearPrompt && Math.abs(speed) < 5 &&
+            <button className="absolute top-full mt-2 right-0" onClick={() => engine?.input.emit('interactZone')}>{telemetry.nearPrompt}</button>}
+        </div>
+      )}
+      {!compact && !hideFreeRoamHud && (
         <>
           {/* TOP-LEFT: Cash Counter, License, Active Quest & Job Status */}
           <div className="fixed top-4 left-4 flex flex-col gap-2 items-start">
@@ -486,8 +527,6 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
             </div>
           )}
 
-          {/* Multi-touch Tablet / Touch Controls */}
-          <TouchControls engineRef={engineRef} />
 
           {/* Prominent Flip Car Upright & Turn Around Banner whenever vehicle is upside down (works inside OR standing next to car!) */}
           {telemetry.isUpsideDown && (
@@ -553,12 +592,13 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
         </>
       )}
 
+      <TouchControls engineRef={engineRef} />
       {/* Live Race Telemetry, 3-2-1-GO & Post-Race Podium */}
       <LiveRaceHUD engineRef={engineRef} />
 
       {/* Toast Notifications */}
       <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-1.5 items-center pointer-events-none">
-        {toasts.map((t) => (
+        {!compact && toasts.map((t) => (
           <div
             key={t.id}
             className={`de-glass rounded-xl px-4 py-2 text-xs font-bold shadow-xl border ${

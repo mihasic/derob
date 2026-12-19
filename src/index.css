@@ -66,3 +66,70 @@
 .animate-cash-pop {
   animation: floatUpFade 1.5s ease-out forwards;
 }
+
+canvas { touch-action: none; }
+.ride-bar {
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  z-index: 28;
+}
+.ride-bar button {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 8px;
+  background: #081426ad;
+  border-radius: 14px;
+}
+.ride-bar nav {
+  width: min(320px, 100%);
+  max-height: calc(100dvh - 80px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+.ride-bar nav button { background: transparent; justify-content: start; }
+.ride-bar button:active { background: #155e75; }
+
+.ride-steering, .ride-pedals, .ride-actions, .ride-stick {
+  --pad: clamp(56px, 20vw, min(22dvh, 96px));
+  position: fixed;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  pointer-events: auto;
+  gap: 8px;
+}
+.ride-steering, .ride-stick { left: max(10px, env(safe-area-inset-left)); }
+.ride-steering, .ride-actions { display: flex; align-items: end; }
+.ride-pedals, .ride-actions { right: max(10px, env(safe-area-inset-right)); }
+.ride-pedals { display: grid; grid-template-columns: repeat(2, var(--pad)); }
+.ride-pedals > div { display: contents; }
+.ride-steering button, .ride-pedals button {
+  width: var(--pad);
+  height: var(--pad);
+  border-radius: 22px;
+  font-size: 10px;
+}
+.ride-pedals > div button {
+  height: clamp(44px, 14dvh, 60px);
+  border-radius: 16px;
+}
+.ride-stick { width: min(34vw, 144px); height: min(34vw, 144px); }
+.ride-actions button { width: min(18vw, 80px); height: min(21vw, 84px); font-size: 10px; }
+@media (max-width: 560px) {
+  [data-testid="live-race-hud"] > div:first-child { gap: 6px; padding: 6px; }
+}
+
+@media (max-width: 600px), (max-height: 500px) {
+  .ride-steering, .ride-pedals, .ride-actions, .ride-stick {
+    --pad: clamp(56px, 15.5vmin, 66px);
+  }
+  .ride-pedals > div button { height: 44px; }
+  .ride-pedals > div svg { width: 18px; height: 18px; }
+  .ride-steering svg, .ride-pedals > button svg { width: 26px; height: 26px; }
+  .ride-stick { width: 96px; height: 96px; }
+  .ride-stick > div { width: 40px; height: 40px; }
+  .ride-actions button { width: var(--pad); height: var(--pad); border-radius: 16px; }
+  .ride-actions svg { width: 21px; height: 21px; }
+}

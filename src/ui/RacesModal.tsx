@@ -130,7 +130,7 @@ export const LiveRaceHUD: React.FC<Props> = ({ engineRef }) => {
               </div>
             </div>
             <div className="h-8 w-px bg-white/10" />
-            <div className="text-center min-w-[82px]">
+            <div className="hidden min-[561px]:block text-center min-w-[82px]">
               <div className="text-[10px] font-bold uppercase text-slate-400">ВРЕМЯ</div>
               <div className="font-racing text-xl font-bold text-white font-mono">
                 {formatTime(telemetry.raceElapsedMs)}
