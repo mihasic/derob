@@ -1,0 +1,58 @@
+name: Publish arcade game
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: arcade-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:e2e -- --grep "boot, avatar walk" --forbid-only --retries=1
+      - name: Package relative web assets
+        working-directory: dist
+        run: |
+          test -s index.html
+          grep -q 'src="./assets/' index.html
+          zip -q -r -X -y ../game.zip .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: game
+          path: game.zip
+          retention-days: 1
+          compression-level: 0
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: game
+      - name: Publish once per commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="arcade-$GITHUB_SHA"
+          if ! gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" game.zip -R "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --title "$tag" --notes "Static arcade build of $GITHUB_SHA" --latest=false
+          fi
