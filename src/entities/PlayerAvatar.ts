@@ -1,3 +1,5 @@
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { sleeve, forearm, trousers } from './CharacterGeometry';
 import * as THREE from 'three';
 import {
   DEFAULT_RP_PROFILE,
@@ -37,6 +39,7 @@ export class PlayerAvatar {
   private animPhase = 0;
   private emotePhase = 0;
   private consumeAnimTimer = 0;
+  private onConsumed?: () => void;
   private isSeated = false;
   private baseScale = 1.0;
   private activeEmote: EmoteId = 'none';
@@ -65,12 +68,25 @@ export class PlayerAvatar {
     ctx.ellipse(158, 118, 9, 17, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Classic Roblox smile arc
+    for (const x of [98,158]) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(x-2,112,3,0,Math.PI*2);
+      ctx.fill();
+      ctx.strokeStyle = '#67422a';
+      ctx.lineWidth = 5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x-13,91);
+      ctx.quadraticCurveTo(x,84,x+13,90);
+      ctx.stroke();
+    }
+    // Smile
     ctx.strokeStyle = '#0f0f12';
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 6;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(128, 146, 36, 0.22 * Math.PI, 0.78 * Math.PI);
+    ctx.arc(128, 146, 29, 0.22 * Math.PI, 0.78 * Math.PI);
     ctx.stroke();
 
     const tex = new THREE.CanvasTexture(c);
@@ -209,7 +225,7 @@ export class PlayerAvatar {
       new THREE.MeshStandardMaterial({ map: torsoFrontTex, roughness: 0.68 }), // +z front
       jacketMat, // -z back
     ];
-    const torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.72, 0.34), torsoMaterials);
+    const torsoMesh = new THREE.Mesh(new RoundedBoxGeometry(0.57, 0.72, 0.34, 3, 0.085), torsoMaterials);
     torsoMesh.position.set(0, 1.12, 0);
     torsoMesh.castShadow = true;
     torsoMesh.receiveShadow = true;
@@ -217,14 +233,15 @@ export class PlayerAvatar {
 
     // Subtle 3D jacket lapel ridges
     for (const side of [-1, 1]) {
-      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.73, 0.04), jacketMat);
-      lapel.position.set(side * 0.24, 1.12, 0.175);
+      const lapel = new THREE.Mesh(new RoundedBoxGeometry(0.132, 0.65, 0.04, 2, 0.018), jacketMat);
+      lapel.position.set(side * 0.184, 1.12, 0.165);
       lapel.castShadow = true;
       this.bodyGroup.add(lapel);
     }
 
     // --- HEAD + BACON HAIR ---
-    this.headGroup.position.set(0, 1.50, 0);
+    this.headGroup.position.set(0, 1.46, 0);
+    this.headGroup.scale.set(.86,.91,.9);
     this.bodyGroup.add(this.headGroup);
 
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.12, 12), skinMat);
@@ -279,7 +296,7 @@ export class PlayerAvatar {
       [0.14, -0.06, -0.16, 0.13, 0.26, 0.11, -0.18, -0.3, -0.15],
     ];
     for (const [x, y, z, sx, sy, sz, rx, ry, rz] of spikes) {
-      const spike = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), hairMat);
+      const spike = new THREE.Mesh(new RoundedBoxGeometry(sx, sy, sz, 2, .047), hairMat);
       spike.position.set(x, y, z);
       spike.rotation.set(rx, ry, rz);
       spike.castShadow = true;
@@ -289,27 +306,21 @@ export class PlayerAvatar {
     this.hatMount.position.set(0, 0.50, 0);
     this.headGroup.add(this.hatMount);
 
-    // --- ARMS (with black short sleeves + pale forearms + C-claw hands) ---
     const buildArm = (pivot: THREE.Group, side: number) => {
-      pivot.position.set(side * 0.45, 1.42, 0);
+      pivot.position.set(side * .356, 1.39, 0);
       this.bodyGroup.add(pivot);
-
-      const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.30, 0.24), jacketMat);
-      sleeve.position.set(0, -0.12, 0);
-      sleeve.castShadow = true;
-      pivot.add(sleeve);
-
-      const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.34, 0.20), skinMat);
-      forearm.position.set(0, -0.40, 0);
-      forearm.castShadow = true;
-      pivot.add(forearm);
-
-      // Iconic Roblox C-shaped claw hand
-      const hand = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.036, 8, 14, Math.PI * 1.45), skinMat);
-      hand.position.set(0, -0.62, 0.02);
-      hand.rotation.set(0, side * 0.4, Math.PI * 0.78);
-      hand.castShadow = true;
-      pivot.add(hand);
+      const upper = new THREE.Mesh(sleeve, jacketMat);
+      const lower = new THREE.Mesh(forearm, skinMat);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(.084, 14, 10), skinMat);
+      hand.scale.set(.85,1.24,1);
+      hand.position.set(0,-.613,.015);
+      const thumb = new THREE.Mesh(new THREE.SphereGeometry(.036, 10, 8), skinMat);
+      thumb.position.set(-side*.045,-.59,.08);
+      thumb.scale.y = 1.4;
+      for (const part of [upper,lower,hand,thumb]) {
+        part.castShadow = true;
+        pivot.add(part);
+      }
     };
     buildArm(this.leftArmPivot, -1);
     buildArm(this.rightArmPivot, 1);
@@ -318,28 +329,28 @@ export class PlayerAvatar {
 
     // --- LEGS (dark denim + black/white sneakers) ---
     const buildLeg = (pivot: THREE.Group, side: number) => {
-      pivot.position.set(side * 0.17, 0.76, 0);
+      pivot.position.set(side * 0.137, 0.76, 0);
       this.bodyGroup.add(pivot);
 
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.58, 0.28), denimMat);
-      leg.position.set(0, -0.29, 0);
+      const leg = new THREE.Mesh(trousers, denimMat);
+
       leg.castShadow = true;
       pivot.add(leg);
 
       // Sneaker upper (black)
-      const shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.33), shoeBlackMat);
+      const shoeUpper = new THREE.Mesh(new RoundedBoxGeometry(.225,.14,.338,2,.055), shoeBlackMat);
       shoeUpper.position.set(0, -0.63, 0.03);
       shoeUpper.castShadow = true;
       pivot.add(shoeUpper);
 
       // White sole & toe cap
-      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.06, 0.36), shoeWhiteMat);
+      const sole = new THREE.Mesh(new RoundedBoxGeometry(.232,.055,.391,2,.026), shoeWhiteMat);
       sole.position.set(0, -0.71, 0.04);
       sole.castShadow = true;
       pivot.add(sole);
 
       const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), shoeWhiteMat);
-      toeCap.scale.set(1.02, 0.65, 1.0);
+      toeCap.scale.set(.85,.51,.73);
       toeCap.position.set(0, -0.66, 0.16);
       pivot.add(toeCap);
     };
@@ -422,6 +433,10 @@ export class PlayerAvatar {
   }
 
   setEquippedTool(tool: BackpackToolId) {
+    if (tool !== this.equippedTool) {
+      this.consumeAnimTimer = 0;
+      this.onConsumed = undefined;
+    }
     this.equippedTool = tool;
     this.handToolMount.clear();
     this.skateboardMount.clear();
@@ -558,7 +573,8 @@ export class PlayerAvatar {
     this.emotePhase = 0;
   }
 
-  playConsumeAnimation() {
+  playConsumeAnimation(onConsumed?: () => void) {
+    this.onConsumed = onConsumed;
     this.consumeAnimTimer = 0.85;
   }
 
@@ -616,7 +632,16 @@ export class PlayerAvatar {
     }
   }
 
-  update(dt: number, moveSpeed: number, isGrounded: boolean) {
+  update(dt: number, moveSpeed: number, isGrounded: boolean, gliding = false) {
+    if (gliding) {
+      this.bodyGroup.rotation.set(0,0,0);
+      this.bodyGroup.position.set(0,0,0);
+      this.leftArmPivot.rotation.set(-2.85,0,-.17);
+      this.rightArmPivot.rotation.set(-2.85,0,.17);
+      this.leftLegPivot.rotation.set(-.35,0,.09);
+      this.rightLegPivot.rotation.set(-.45,0,-.09);
+      return;
+    }
     if (this.isSeated) return;
 
     if (this.flashlightSpot) {
@@ -716,12 +741,17 @@ export class PlayerAvatar {
 
     if (this.consumeAnimTimer > 0) {
       this.consumeAnimTimer = Math.max(0, this.consumeAnimTimer - dt);
+      if (this.consumeAnimTimer === 0) {
+        const finish = this.onConsumed;
+        this.onConsumed = undefined;
+        finish?.();
+      }
     }
     const sipLift = this.consumeAnimTimer > 0 ? Math.sin((this.consumeAnimTimer / 0.85) * Math.PI) : 0;
 
     if (moveSpeed > 0.25) {
       this.animPhase += dt * Math.min(14, 5.5 + moveSpeed * 1.05);
-      const swing = ridingBoard ? 0.05 : Math.sin(this.animPhase) * Math.min(0.85, 0.35 + moveSpeed * 0.055);
+      const swing = ridingBoard ? 0.05 : Math.sin(this.animPhase) * Math.min(0.68, 0.29 + moveSpeed * 0.042);
       this.leftLegPivot.rotation.set(swing, 0, 0);
       this.rightLegPivot.rotation.set(-swing, 0, 0);
       this.leftArmPivot.rotation.set(-swing * 0.85, 0, 0.12);
@@ -730,7 +760,7 @@ export class PlayerAvatar {
         0,
         sipLift > 0 ? 0.35 * sipLift : -0.12,
       );
-      this.bodyGroup.position.y = baseYOffset + (ridingBoard ? 0 : Math.abs(Math.cos(this.animPhase)) * 0.06);
+      this.bodyGroup.position.y = baseYOffset + (ridingBoard ? 0 : Math.abs(Math.cos(this.animPhase)) * 0.035);
       this.headGroup.rotation.set(sipLift * 0.18, Math.sin(this.animPhase * 0.5) * 0.05, 0);
     } else {
       this.animPhase += dt * 2.2;

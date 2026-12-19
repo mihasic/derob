@@ -1,3 +1,4 @@
+import {wrapAxis} from '../world/FlightRegion';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsWorld } from './PhysicsWorld';
@@ -61,9 +62,9 @@ export class CharacterPhysics {
     this.controller.computeColliderMovement(this.collider, { x: dx, y: dy, z: dz });
     const corr = this.controller.computedMovement();
     const cur = this.body.translation();
-    const nx = THREE.MathUtils.clamp(cur.x + corr.x, -1500, 1500);
+    const nx = wrapAxis(cur.x+corr.x);
     const ny = Math.max(this.centerYOffset + 0.02, cur.y + corr.y);
-    const nz = THREE.MathUtils.clamp(cur.z + corr.z, -1500, 1500);
+    const nz = wrapAxis(cur.z+corr.z);
 
     this.body.setTranslation({ x: nx, y: ny, z: nz }, true);
     const grounded = this.controller.computedGrounded() || ny <= this.centerYOffset + 0.06;

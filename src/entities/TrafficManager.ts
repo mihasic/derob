@@ -3,11 +3,12 @@ import type { AssetManager } from '../engine/AssetManager';
 
 interface TrafficCar {
   mesh: THREE.Group;
+  wheels?: THREE.Object3D[];
   x: number;
   z: number;
   heading: number;
   speedMs: number;
-  loopType: 'highway' | 'downtown' | 'central_ns' | 'central_ew' | 'outlaw_target';
+  loopType: 'highway' | 'downtown' | 'central_ns' | 'central_ew' | 'molendam_polder' | 'molendam_ring' | 'outlaw_target';
   t: number;
   dir: 1 | -1;
   headlightMat: THREE.MeshStandardMaterial;
@@ -43,6 +44,9 @@ export class TrafficManager {
       const mdl = await this.assets.loadClonedScene(glbPool[i % glbPool.length]);
       if (!mdl) continue;
       mdl.scale.setScalar(1.68);
+      const wheels:THREE.Object3D[]=[];
+      mdl.traverse(obj=>{if(obj.name.startsWith('wheel-')) wheels.push(obj);});
+      this.cars[i].wheels=wheels;
       this.cars[i].mesh.clear();
       this.cars[i].mesh.add(mdl);
     }
@@ -169,6 +173,37 @@ export class TrafficManager {
         headlightMat: hlMat,
       });
     }
+    // 4 N206 Polderweg cruisers between Wayfort and Molendam + 6 Molendam Town Ring cars
+    for (let i = 0; i < 4; i++) {
+      const { group, hlMat } = this.createTrafficMesh(colors[(i + 2) % colors.length]);
+      this.group.add(group);
+      this.cars.push({
+        mesh: group,
+        x: 0,
+        z: 0,
+        heading: 0,
+        speedMs: 16 + (i % 3) * 2.5,
+        loopType: 'molendam_polder',
+        t: i / 4,
+        dir: i % 2 === 0 ? 1 : -1,
+        headlightMat: hlMat,
+      });
+    }
+    for (let i = 0; i < 6; i++) {
+      const { group, hlMat } = this.createTrafficMesh(colors[(i + 6) % colors.length]);
+      this.group.add(group);
+      this.cars.push({
+        mesh: group,
+        x: 0,
+        z: 0,
+        heading: 0,
+        speedMs: 10 + (i % 3) * 2.0,
+        loopType: 'molendam_ring',
+        t: i / 6,
+        dir: 1,
+        headlightMat: hlMat,
+      });
+    }
 
     // 4 Cruising Offshore Speedboats in Bay
     for (let i = 0; i < 4; i++) {
@@ -185,7 +220,7 @@ export class TrafficManager {
       cabin.position.set(0, 1.15, -0.2);
       bg.add(hull, cabin);
       this.group.add(bg);
-      this.boats.push({ mesh: bg, t: i * 1.57, speed: 0.14 + i * 0.03, radiusX: 280 + i * 75, radiusZ: 110 + i * 25 });
+      this.boats.push({ mesh: bg, t: i * 1.57, speed: 0.14 + i * 0.03, radiusX: 260 + i * 65, radiusZ: 62 + i * 14 });
     }
 
     // 1 High-Speed Outlaw Suspect on highway for Police pursuit bounties
@@ -259,6 +294,19 @@ export class TrafficManager {
         car.x = x;
         car.z = laneZ;
         car.heading = car.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
+      } else if (car.loopType === 'molendam_polder') {
+        car.t = (car.t + (car.speedMs * yieldFactor * dt) / 860) % 1;
+        const laneZ = car.dir === 1 ? 3.8 : -3.8;
+        const x = car.dir === 1 ? -1700 + car.t * 860 : -840 - car.t * 860;
+        car.x = x;
+        car.z = laneZ;
+        car.heading = car.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
+      } else if (car.loopType === 'molendam_ring') {
+        car.t = (car.t + (car.speedMs * yieldFactor * dt) / 1600) % 1;
+        const pose = this.sampleRectLoop(car.t, -1723, -1317, -203, 203);
+        car.x = pose.x;
+        car.z = pose.z;
+        car.heading = pose.heading;
       } else {
         const perim = car.loopType === 'highway' ? 6440 : 1920;
         car.t = (car.t + (car.speedMs * yieldFactor * dt) / perim) % 1;
@@ -270,7 +318,8 @@ export class TrafficManager {
         car.z = pose.z;
         car.heading = pose.heading;
       }
-      car.mesh.position.set(car.x, 0.11, car.z);
+      car.wheels?.forEach(w => { w.rotation.x += car.speedMs*yieldFactor*dt/.504; });
+      car.mesh.position.set(car.x, 0.082, car.z);
       car.mesh.rotation.y = car.heading;
       car.headlightMat.emissiveIntensity = isNight ? 3.2 : 0.25;
     }
@@ -278,9 +327,9 @@ export class TrafficManager {
     for (const b of this.boats) {
       b.t += dt * b.speed;
       const bx = 360 + Math.cos(b.t) * b.radiusX;
-      const bz = 980 + Math.sin(b.t) * b.radiusZ;
+      const bz = 1045 + Math.sin(b.t) * b.radiusZ;
       const nextX = 360 + Math.cos(b.t + 0.05) * b.radiusX;
-      const nextZ = 980 + Math.sin(b.t + 0.05) * b.radiusZ;
+      const nextZ = 1045 + Math.sin(b.t + 0.05) * b.radiusZ;
       b.mesh.position.set(bx, 0.12, bz);
       b.mesh.rotation.y = Math.atan2(nextX - bx, nextZ - bz);
     }

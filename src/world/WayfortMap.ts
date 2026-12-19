@@ -1,3 +1,7 @@
+import { buildEastDistrict, eastRoads } from './EastDistrict';
+import { buildDutchTown, DUTCH_TOWN_POIS, dutchTownRoads, type DutchTownBuildResult } from './DutchTown';
+import { buildRegion, MAINLAND, HALF_WORLD, COAST } from './FlightRegion';
+import { Airfield, Masonry } from './Airfield';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { MapPoi, Vec3Tuple } from '../data/types';
@@ -26,6 +30,8 @@ export interface InteractiveZone {
 }
 
 export const WAYFORT_ROAD_SEGMENTS: RoadSegment[] = [
+  ...eastRoads,
+  ...dutchTownRoads,
   // Outer 4-lane Highway Ring
   { x1: -840, z1: -760, x2: 840, z2: -760, width: 28, isHighway: true }, // North Interstate
   { x1: 820, z1: -760, x2: 820, z2: 820, width: 28, isHighway: true },   // East Highway
@@ -67,12 +73,30 @@ export const WAYFORT_ROAD_SEGMENTS: RoadSegment[] = [
   { x1: -280, z1: 1240, x2: 340, z2: 1240, width: 32 }, // Runway!
 ];
 
+// Include the road mesh overlap at the ends, even at angled junctions.
+function clearOfRoads(x: number, z: number, clearance: number) {
+  return WAYFORT_ROAD_SEGMENTS.every(({x1, z1, x2, z2, width}) => {
+    const dx = x2 - x1, dz = z2 - z1;
+    const length = Math.hypot(dx, dz);
+    const along = ((x - x1) * dx + (z - z1) * dz) / length;
+    const across = Math.abs((x - x1) * dz - (z - z1) * dx) / length;
+    const end = width * 0.2 + clearance;
+    return along < -end || along > length + end || across > width / 2 + clearance;
+  });
+}
+
 export const MAP_POIS: MapPoi[] = [
+  ...DUTCH_TOWN_POIS,
+  { id: 'poi-oost', name: 'Восточный квартал', category: 'landmark', pos: { x: 1000, y: 0.2, z: -310 }, heading: 0, color: '#67e8f9' },
+  { id: 'poi-east-hotel', name: '🏨 Отель «Гранд Ост»', category: 'landmark', pos: { x: 910, y: 0.2, z: -254 }, heading: Math.PI, color: '#f43f5e' },
+  { id: 'poi-linde', name: 'Восточная деревня', category: 'landmark', pos: { x: 1220, y: 0.2, z: -100 }, heading: Math.PI, color: '#fb923c' },
   { id: 'poi-my-home', name: '🏠 Мой дом', category: 'house', pos: { x: 42, y: 0.5, z: 121 }, heading: Math.PI, color: '#c084fc' },
   { id: 'poi-dealership', name: 'Автосалон', category: 'dealership', pos: { x: 0, y: 0.5, z: -24 }, heading: 0, color: '#00d2ff' },
   { id: 'poi-garage', name: 'Тюнинг-гараж', category: 'garage', pos: { x: 46, y: 0.5, z: -64 }, heading: Math.PI, color: '#38bdf8' },
   { id: 'poi-boats', name: 'Пристань и катера', category: 'dealership', pos: { x: 740, y: 0.5, z: 740 }, heading: -Math.PI / 2, color: '#06b6d4' },
-  { id: 'poi-airport', name: 'Аэропорт', category: 'dealership', pos: { x: 0, y: 0.5, z: 1200 }, heading: Math.PI / 2, color: '#818cf8' },
+  { id: 'poi-helicopters', name: 'Вертолётные площадки', category: 'dealership', pos: { x: -76, y: .2, z: 1199 }, heading: Math.PI, color: '#f97316' },
+  { id: 'poi-airliner', name: 'Пассажирский самолёт', category: 'dealership', pos: { x: -289, y: 0.5, z: 1231 }, heading: 0, color: '#38bdf8' },
+  { id: 'poi-airport', name: 'Аэропорт', category: 'dealership', pos: { x: -103, y: 0.5, z: 1189 }, heading: Math.PI, color: '#818cf8' },
   { id: 'poi-houses', name: 'Коттеджный район', category: 'house', pos: { x: 460, y: 0.5, z: -430 }, heading: 0, color: '#a855f7' },
   { id: 'poi-observatory', name: 'Технопарк', category: 'landmark', pos: { x: 0, y: 18.5, z: -1020 }, heading: Math.PI / 2, color: '#f59e0b' },
   { id: 'poi-drawbridge', name: 'Вантовый мост', category: 'landmark', pos: { x: 0, y: 1.0, z: 460 }, heading: 0, color: '#f97316' },
@@ -125,6 +149,7 @@ export class WayfortMap {
   public parkedCars: WorldParkedCar[] = [];
   public waterMesh!: THREE.Mesh;
 
+  private readonly ringBob = 0.16;
   private lampEmissiveMat!: THREE.MeshStandardMaterial;
   private windowEmissiveMat!: THREE.MeshStandardMaterial;
   private portalBeacons: THREE.Mesh[] = [];
@@ -133,6 +158,7 @@ export class WayfortMap {
   private windmillBlades: THREE.Group[] = [];
   private clouds: { group: THREE.Group; speed: number }[] = [];
   private bouncyBalls: { mesh: THREE.Mesh; vel: THREE.Vector3; radius: number }[] = [];
+  private dutchTownData: DutchTownBuildResult | null = null;
 
   constructor(
     private scene: THREE.Scene,
@@ -143,6 +169,16 @@ export class WayfortMap {
     scene.add(this.root);
   }
 
+  airfield!: Airfield;
+  private elevatedRoads: THREE.Mesh[] = [];
+  private roadRay = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0,-1,0));
+
+  // Only driving surfaces count. Roofs, gantries and overhead signs must never lift a car.
+  roadHeight = (x:number,z:number) => {
+    this.roadRay.ray.origin.set(x,40,z);
+    return this.roadRay.intersectObjects(this.elevatedRoads,false)[0]?.point.y ?? .075;
+  };
+
   build() {
     this.lampEmissiveMat = new THREE.MeshStandardMaterial({
       color: 0xfef3c7,
@@ -150,15 +186,21 @@ export class WayfortMap {
       emissiveIntensity: 0.2,
     });
     this.windowEmissiveMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x38bdf8,
+      color: 0x436075,
+      emissive: 0xffd69a,
       emissiveIntensity: 0.15,
       metalness: 0.85,
       roughness: 0.15,
     });
 
     this.buildBaseTerrainAndOcean();
+    this.buildWaterfrontSandyShoulders();
+    buildRegion(this.root,this.physics);
     this.buildRoadNetwork();
+    buildEastDistrict(this.root, this.physics);
+    this.dutchTownData = buildDutchTown(this.root, this.physics, this.lampEmissiveMat);
+    this.windmillBlades.push(...this.dutchTownData.windmillBlades);
+    this.interactiveZones.push(...this.dutchTownData.interactiveZones);
     this.buildDrawbridgeAndMountain();
     this.buildDowntownAndDealership();
     this.buildCircuitAndDragStrip();
@@ -174,7 +216,7 @@ export class WayfortMap {
 
   private buildBaseTerrainAndOcean() {
     // Thick 40m-deep solid ground collider (top surface at exact y=0 — physically impossible to tunnel through!)
-    this.physics.addStaticBox(0, -20, 0, 1700, 20, 1700, 0, 0, 1.0);
+    this.physics.addStaticBox(0, -20, 0, HALF_WORLD+10, 20, HALF_WORLD+10, 0, 0, 1.0);
 
     // Coastal California grass / parkland base
     const grassCanvas = document.createElement('canvas');
@@ -189,10 +231,10 @@ export class WayfortMap {
     }
     const grassTex = new THREE.CanvasTexture(grassCanvas);
     grassTex.wrapS = grassTex.wrapT = THREE.RepeatWrapping;
-    grassTex.repeat.set(90, 90);
+    grassTex.repeat.set(185, 108);
     grassTex.colorSpace = THREE.SRGBColorSpace;
 
-    const landGeo = new THREE.PlaneGeometry(3400, 3400);
+    const landGeo = new THREE.PlaneGeometry(2*MAINLAND, MAINLAND+COAST);
     const landMat = new THREE.MeshStandardMaterial({
       map: grassTex,
       roughness: 0.92,
@@ -200,7 +242,7 @@ export class WayfortMap {
     });
     const landMesh = new THREE.Mesh(landGeo, landMat);
     landMesh.rotation.x = -Math.PI / 2;
-    landMesh.position.y = -0.04;
+    landMesh.position.set(0,-.04,(COAST-MAINLAND)/2);
     landMesh.receiveShadow = true;
     this.root.add(landMesh);
 
@@ -212,16 +254,16 @@ export class WayfortMap {
     plaza.receiveShadow = true;
     this.root.add(plaza);
 
-    // Golden California sandy beach strip along the South Bay & Ridgeline Coast
+    // Golden California sandy beach strip along the South Bay & Ridgeline Coast (extended west toward Molendam)
     const sandMat = new THREE.MeshStandardMaterial({ color: 0xe6d3a3, roughness: 0.94 });
-    const beach = new THREE.Mesh(new THREE.PlaneGeometry(2400, 260), sandMat);
+    const beach = new THREE.Mesh(new THREE.PlaneGeometry(4200, 260), sandMat);
     beach.rotation.x = -Math.PI / 2;
-    beach.position.set(0, 0.01, 560);
+    beach.position.set(-350, 0.01, 560);
     beach.receiveShadow = true;
     this.root.add(beach);
 
     // Animated South Bay Ocean Water (for Boats Dealership & Drawbridge!)
-    const waterGeo = new THREE.PlaneGeometry(3400, 1400, 48, 24);
+    const waterGeo = new THREE.PlaneGeometry(2*MAINLAND, 1400, 48, 24);
     const waterMat = new THREE.MeshPhysicalMaterial({
       color: 0x0284c7,
       roughness: 0.14,
@@ -231,6 +273,11 @@ export class WayfortMap {
       transparent: true,
       opacity: 0.92,
     });
+    const sea = new THREE.Mesh(new THREE.PlaneGeometry(2*HALF_WORLD+7000,2*HALF_WORLD+7000),
+      new THREE.MeshStandardMaterial({color:0x135e80,roughness:.36,metalness:.18}));
+    sea.rotation.x = -Math.PI/2;
+    sea.position.y = -.14;
+    this.root.add(sea);
     this.waterMesh = new THREE.Mesh(waterGeo, waterMat);
     this.waterMesh.rotation.x = -Math.PI / 2;
     this.waterMesh.position.set(0, 0.03, 1280);
@@ -253,6 +300,108 @@ export class WayfortMap {
     this.root.add(island);
   }
 
+  /**
+   * Builds extra golden sandy embankments & wet shoreline aprons flanking every road
+   * that runs alongside or over open water (South Coastal Highway, Airport Causeway,
+   * waterfront highway legs, and Airport Island shoreline) with zero road overlap.
+   */
+  private buildWaterfrontSandyShoulders() {
+    const sand = new Masonry();
+    const drySand = 0xe6d3a3;
+    const wetSand = 0xcbb482;
+
+    // Helper: add a non-overlapping sandy strip whose top sits cleanly above ocean waves (y=0.064 dry / 0.052 wet)
+    const addSand = (x: number, z: number, w: number, d: number, wet = false) => {
+      if (w <= 0.1 || d <= 0.1) return;
+      sand.box(x, wet ? -0.184 : -0.176, z, w, wet ? 0.472 : 0.48, d, wet ? wetSand : drySand);
+    };
+
+    // 1. South Coastal Highway (z=820, width=28 => z in [806, 834], x in [-840, 840])
+    // North dry sandy shoulder (z in [788, 806], split cleanly around vertical roads at x=-820, 0, 540, 820)
+    const northDrySpans: [number, number][] = [
+      [-866, -834],
+      [-806, -11],
+      [11, 532],
+      [548, 806],
+      [834, 866],
+    ];
+    for (const [x1, x2] of northDrySpans) {
+      addSand((x1 + x2) / 2, 797, x2 - x1, 18);
+    }
+    // North wet shoreline fringe (z in [782, 788], trimmed clear of vertical leg sandy shoulders)
+    const northWetSpans: [number, number][] = [
+      [-866, -850],
+      [-790, -27],
+      [27, 516],
+      [564, 790],
+      [850, 866],
+    ];
+    for (const [x1, x2] of northWetSpans) {
+      addSand((x1 + x2) / 2, 785, x2 - x1, 6, true);
+    }
+
+    // South ocean-facing sandy beach shoulder (z in [834, 854], split cleanly around Airport Causeway x in [-11, 11])
+    for (const [x1, x2] of [
+      [-866, -11],
+      [11, 866],
+    ] as [number, number][]) {
+      addSand((x1 + x2) / 2, 844, x2 - x1, 20);
+    }
+    for (const [x1, x2] of [
+      [-866, -27],
+      [27, 866],
+    ] as [number, number][]) {
+      addSand((x1 + x2) / 2, 857, x2 - x1, 6, true);
+    }
+    // Outer West & East end caps of South Coastal Highway (x in [-866, -840] & [840, 866], z in [806, 834])
+    addSand(-853, 820, 26, 28);
+    addSand(853, 820, 26, 28);
+    addSand(-869, 820, 6, 80, true);
+    addSand(869, 820, 6, 80, true);
+
+    // 2. Airport Island Causeway (x=0, width=22 => x in [-11, 11], z in [854, 1058])
+    const causewayLen = 1058 - 854;
+    const causewayMidZ = (854 + 1058) / 2;
+    for (const side of [-1, 1]) {
+      addSand(side * 19, causewayMidZ, 16, causewayLen);
+      addSand(side * 30, causewayMidZ, 6, causewayLen - 12, true);
+    }
+
+    // 3. Waterfront vertical road legs running across the South Bay (from z=576 shoreline to z=788)
+    const waterfrontLegs: [number, number, number, number][] = [
+      // [roadX, halfWidth, zStart, zEnd]
+      [-820, 14, 576, 788], // West Highway waterfront leg
+      [820, 14, 576, 788], // East Highway waterfront leg
+      [540, 8, 576, 788], // Marina Promenade waterfront leg
+      [0, 11, 680, 788], // Central Blvd south of Drawbridge channel
+    ];
+    for (const [rx, hw, z1, z2] of waterfrontLegs) {
+      const len = z2 - z1;
+      const midZ = (z1 + z2) / 2;
+      for (const side of [-1, 1]) {
+        addSand(rx + side * (hw + 8), midZ, 16, len);
+        addSand(rx + side * (hw + 19), midZ - 3, 6, len - 6, true);
+      }
+    }
+
+    // 4. Sandy coastal beach border wrapping Airport Island tarmac (x in [-380, 380], z in [1080, 1400])
+    // North shore (split cleanly around causeway road x in [-11, 11])
+    addSand(-206.5, 1069, 391, 22);
+    addSand(206.5, 1069, 391, 22);
+    addSand(-214.5, 1055, 375, 6, true);
+    addSand(214.5, 1055, 375, 6, true);
+    // South shore
+    addSand(0, 1411, 804, 22);
+    addSand(0, 1425, 816, 6, true);
+    // West & East shores
+    addSand(-391, 1240, 22, 320);
+    addSand(391, 1240, 22, 320);
+    addSand(-405, 1240, 6, 370, true);
+    addSand(405, 1240, 6, 370, true);
+
+    sand.build(this.root);
+  }
+
   private createRoadTexture(isHighway: boolean): THREE.CanvasTexture {
     const c = document.createElement('canvas');
     c.width = 512;
@@ -268,12 +417,21 @@ export class WayfortMap {
     }
 
     // Crisp outer shoulder lines
-    ctx.fillStyle = '#e2e8f0';
+    // Worn wheel paths and aggregate break up the repeating asphalt.
+    for (const x of (isHighway ? [63,107,169,215,297,343,405,449] : [100,161,351,412])) {
+      const wear = ctx.createLinearGradient(x-20,0,x+20,0);
+      wear.addColorStop(0,'rgba(9,12,15,0)');
+      wear.addColorStop(.5,'rgba(9,12,15,.19)');
+      wear.addColorStop(1,'rgba(9,12,15,0)');
+      ctx.fillStyle=wear;
+      ctx.fillRect(x-20,0,40,512);
+    }
+    ctx.fillStyle = '#c9c8bf';
     ctx.fillRect(22, 0, 10, 512);
     ctx.fillRect(480, 0, 10, 512);
 
     // Double yellow California centerline
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#d4ae57';
     ctx.fillRect(246, 0, 7, 512);
     ctx.fillRect(259, 0, 7, 512);
 
@@ -350,9 +508,10 @@ export class WayfortMap {
         : isHoriz ? 0.062 : isVert ? 0.054 : 0.066 + (idx % 6) * 0.0012;
 
       const roadMesh = new THREE.Mesh(new THREE.PlaneGeometry(seg.width, len + seg.width * 0.4), roadMat);
+      roadMesh.name = 'Road surface';
       roadMesh.rotation.order = 'YXZ';
       roadMesh.rotation.x = -Math.PI / 2;
-      roadMesh.rotation.z = -angle;
+      roadMesh.rotation.z = angle;
       roadMesh.position.set(midX, yBase, midZ);
       roadMesh.receiveShadow = true;
       this.root.add(roadMesh);
@@ -391,9 +550,11 @@ export class WayfortMap {
       }
     }
 
+    this.buildHighwayGantry(900, 0, -Math.PI / 2, 'ВОСТОЧНЫЙ КВАРТАЛ  •  ВОСТОЧНАЯ ДЕРЕВНЯ  →');
+    this.buildHighwayGantry(-900, 0, Math.PI / 2, '←  ТРАССА N206  •  ЗАПАДНЫЙ ГОРОДОК');
     // Highway Overhead Gantry Signs
     this.buildHighwayGantry(0, -760, Math.PI / 2, 'ТРАССА A2  •  ЦЕНТР  •  ТЕХНОПАРК');
-    this.buildHighwayGantry(820, 0, 0, 'ТРАССА A4  •  ПОРТ  •  АЭРОПОРТ');
+    this.buildHighwayGantry(820, 85, 0, 'ТРАССА A4  •  ПОРТ  •  АЭРОПОРТ');
   }
 
   private buildHighwayGantry(x: number, z: number, rotY: number, text: string) {
@@ -449,14 +610,14 @@ export class WayfortMap {
 
     // Southbound ramp up (z=515..585, pitch ~7.5 deg)
     const rampLen = 74;
-    const pitch = 0.115;
+    const pitch = Math.asin(5.55 / rampLen);
     const ramp1 = new THREE.Mesh(new THREE.BoxGeometry(22, 1.0, rampLen), deckMat);
-    ramp1.position.set(0, 2.2, 550);
+    ramp1.position.set(0, 2.325, 545);
     ramp1.rotation.x = -pitch;
     ramp1.receiveShadow = true;
     ramp1.castShadow = true;
     this.root.add(ramp1);
-    this.physics.addStaticBox(0, 2.2, 550, 11, 0.5, rampLen / 2, 0, -pitch, 1.0);
+    this.physics.addStaticBox(0, 2.325, 545, 11, 0.5, rampLen / 2, 0, -pitch, 1.0);
 
     // Center crest span (slight jump gap feel but smoothly drivable!)
     const crest = new THREE.Mesh(new THREE.BoxGeometry(22, 1.0, 26), deckMat);
@@ -467,12 +628,12 @@ export class WayfortMap {
 
     // South ramp down (z=608..680)
     const ramp2 = new THREE.Mesh(new THREE.BoxGeometry(22, 1.0, rampLen), deckMat);
-    ramp2.position.set(0, 2.2, 640);
+    ramp2.position.set(0, 2.325, 645);
     ramp2.rotation.x = pitch;
     ramp2.receiveShadow = true;
     ramp2.castShadow = true;
     this.root.add(ramp2);
-    this.physics.addStaticBox(0, 2.2, 640, 11, 0.5, rampLen / 2, 0, pitch, 1.0);
+    this.physics.addStaticBox(0, 2.325, 645, 11, 0.5, rampLen / 2, 0, pitch, 1.0);
 
     // Iconic White Cable-Stayed ROTTERDAM ERASMUSBRUG ("The Swan") Harp Pylon & Stay Cables!
     const swanMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28, metalness: 0.35 });
@@ -516,16 +677,17 @@ export class WayfortMap {
 
     // Smooth East & West mountain approach ramps so Cross Country flows down to highway
     const mRampW = new THREE.Mesh(new THREE.BoxGeometry(220, 1.5, 36), deckMat);
-    mRampW.position.set(-320, 9.0, -940);
+    mRampW.position.set(-320, 8.18, -940);
     mRampW.rotation.z = 0.082;
     this.root.add(mRampW);
-    this.physics.addStaticBox(-320, 9.0, -940, 110, 0.75, 18, 0, 0, 1.0);
+    this.physics.addStaticBox(-320, 8.18, -940, 18, .75, 110, Math.PI/2, -.082);
 
     const mRampE = new THREE.Mesh(new THREE.BoxGeometry(220, 1.5, 36), deckMat);
-    mRampE.position.set(320, 9.0, -940);
+    mRampE.position.set(320, 8.18, -940);
     mRampE.rotation.z = -0.082;
     this.root.add(mRampE);
-    this.physics.addStaticBox(320, 9.0, -940, 110, 0.75, 18, 0, 0, 1.0);
+    this.physics.addStaticBox(320, 8.18, -940, 18, .75, 110, Math.PI/2, .082);
+    this.elevatedRoads.push(plateau,mRampW,mRampE,ramp1,ramp2,crest);
 
     // Iconic Flying-Saucer EINDHOVEN EVOLUON Glowing Dome Landmark!
     const obsBase = new THREE.Mesh(
@@ -706,7 +868,38 @@ export class WayfortMap {
       [175, -210, 32, 74, 32, 0x334155],
     ];
 
+    const streets = new Masonry();
+    // Raised kerbs, crossings and stop bars at the main junctions.
+    for (const z of [-160, 0, 220]) {
+      for (const side of [-1, 1]) {
+        for (let i = -6; i <= 6; i++) {
+          streets.box(i * 1.52, 0.111, z + side * 14, 0.78, 0.024, 3.8, 0xf1eee2);
+          streets.box(side * 14, 0.111, z + i * 1.52, 3.8, 0.024, 0.78, 0xf1eee2);
+        }
+        streets.box(side * 5.3, 0.111, z + side * 17, 9.8, 0.024, 0.38, 0xf1eee2);
+        streets.box(side * 17, 0.111, z - side * 5.3, 0.38, 0.024, 9.8, 0xf1eee2);
+      }
+    }
+    for (const side of [-1, 1]) {
+      for (let z = -250; z < 210; z += 4) {
+        if ([-160, 0, 220].some((c) => Math.abs(c - z) < 16)) continue;
+        streets.box(side * 12.7, 0.05, z, 3.35, 0.14, 3.97, 0xa7a6a1);
+        streets.box(side * 11.1, 0.09, z, 0.26, 0.18, 4, 0xd7d5c9);
+      }
+    }
     for (const [bx, bz, bw, bh, bd, col] of towerSpecs) {
+      const frame = bh>90 ? 0xb5bfc4 : 0x746e67;
+      for(const side of [-1,1]) {
+        for(let i=-5;i<=5;i++) {
+          streets.box(bx+i*bw/10,bh/2,bz+side*bd/2,.45,bh,1.1,frame);
+          streets.box(bx+side*bw/2,bh/2,bz+i*bd/10,1.1,bh,.45,frame);
+        }
+        streets.box(bx,3,bz+side*bd/2,bw,6,.45,0x345060);
+        streets.box(bx+side*bw/2,3,bz,.45,6,bd,0x345060);
+      }
+      streets.box(bx,6,bz,bw+3,.65,bd+3,frame);
+      streets.box(bx,bh+4,bz,bw*.4,4,bd*.5,frame);
+      streets.box(bx,bh+9,bz,.38,14,.38,0x454954);
       const bGroup = new THREE.Group();
       bGroup.position.set(bx, 0, bz);
       const body = new THREE.Mesh(
@@ -737,6 +930,7 @@ export class WayfortMap {
       this.root.add(bGroup);
       this.physics.addStaticBox(bx, bh / 2, bz, bw / 2, bh / 2, bd / 2);
     }
+    streets.build(this.root);
   }
 
   private buildCircuitAndDragStrip() {
@@ -862,13 +1056,8 @@ export class WayfortMap {
     });
 
     // --- LUCHTHAVEN SCHIPHOL HANGAR & CONTROL TOWER (0, 1200) ---
-    const hangar = new THREE.Mesh(
-      new THREE.CylinderGeometry(18, 18, 44, 16, 1, false, 0, Math.PI),
-      new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.55, roughness: 0.4 }),
-    );
-    hangar.rotation.z = Math.PI / 2;
-    hangar.position.set(0, 0.5, 1150);
-    this.root.add(hangar);
+    this.airfield = new Airfield(this.root, this.physics, this.assets);
+    this.physics.addStaticBox(46,21,1165,3,21,3);
 
     // Schiphol Air Traffic Control Tower
     const atcStem = new THREE.Mesh(
@@ -886,11 +1075,15 @@ export class WayfortMap {
     const airSign = new THREE.Mesh(
       new THREE.BoxGeometry(26, 3.2, 0.5),
       new THREE.MeshStandardMaterial({
-        map: this.createSignTexture('АЭРОПОРТ  •  АВИАЦИЯ', '#1e1b4b', '#c7d2fe', '#818cf8'),
+        map: this.createSignTexture('АНГАР 01   •   F  ПОЛЁТ', '#1e1b4b', '#c7d2fe', '#818cf8'),
       }),
     );
-    airSign.position.set(0, 12, 1175);
+    airSign.position.set(-100, 16, 1180.6);
     this.root.add(airSign);
+    const terminalSign = new THREE.Mesh(new THREE.BoxGeometry(32,3.6,.3),
+      new THREE.MeshStandardMaterial({map:this.createSignTexture('ВЫЛЕТЫ   /   DEPARTURES','#163047','#ffffff','#ffbf32')}));
+    terminalSign.position.set(130,8.5,1169.5);
+    this.root.add(terminalSign);
 
     this.interactiveZones.push({
       id: 'zone-aircraft-dealership',
@@ -1009,7 +1202,6 @@ export class WayfortMap {
       [380, -760, Math.PI / 2],
       [820, 140, 0],
       [420, 480, Math.PI / 2],
-      [60, 1240, Math.PI / 2],
     ];
 
     const rampLen = 18;
@@ -1025,6 +1217,7 @@ export class WayfortMap {
       deck.castShadow = true;
       deck.receiveShadow = true;
       rg.add(deck);
+      this.elevatedRoads.push(deck);
 
       for (const sx of [-4.4, 4.4]) {
         const rail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.55, rampLen), railMat);
@@ -1043,7 +1236,7 @@ export class WayfortMap {
       { id: 'trap-north-hwy', name: 'Радар трассы A2', pos: { x: 160, y: 0.5, z: -760 }, rotY: Math.PI / 2, targetMph: 143 },
       { id: 'trap-east-hwy', name: 'Радар трассы A4', pos: { x: 820, y: 0.5, z: -180 }, rotY: 0, targetMph: 149 },
       { id: 'trap-coast', name: 'Радар на набережной', pos: { x: 320, y: 0.5, z: 820 }, rotY: Math.PI / 2, targetMph: 118 },
-      { id: 'trap-runway', name: 'Радар на полосе', pos: { x: 140, y: 0.5, z: 1240 }, rotY: Math.PI / 2, targetMph: 174 },
+      { id: 'trap-molendam-n206', name: 'Радар N206 — Западный городок', pos: { x: -1060, y: 0.5, z: 0 }, rotY: Math.PI / 2, targetMph: 93 },
     ];
 
     const archMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.35 });
@@ -1093,7 +1286,9 @@ export class WayfortMap {
       });
     }
 
-    // --- 18 COLLECTIBLE GOLDEN WAYFORT CASH RINGS ---
+    for (const mesh of this.elevatedRoads) mesh.updateWorldMatrix(true,false);
+
+    // Cash rings must clear the driving surface even at the bottom of their bob.
     const ringCoords: Vec3Tuple[] = [
       { x: 0, y: 2.0, z: 75 },
       { x: 6, y: 4.8, z: 146 },    // Floating right at apex of Downtown stunt jump!
@@ -1112,19 +1307,22 @@ export class WayfortMap {
       { x: 480, y: 2.0, z: -480 }, // Suburbs
       { x: -560, y: 2.0, z: 40 },  // Drag Strip
       { x: -490, y: 2.0, z: -720 },// Circuit apex
-      { x: 80, y: 4.8, z: 1240 },  // Airport Runway jump
+      ...(this.dutchTownData?.cashRingCoords ?? []),
     ];
 
-    const ringGeo = new THREE.TorusGeometry(2.1, 0.32, 12, 28);
+    const ringGeo = new THREE.TorusGeometry(2.1, 0.21, 12, 48);
+    const clearance = ringGeo.parameters.radius + ringGeo.parameters.tube + this.ringBob + .18;
     const ringMat = new THREE.MeshStandardMaterial({
       color: 0xfacc15,
       emissive: 0xf59e0b,
-      emissiveIntensity: 0.9,
-      metalness: 0.85,
+      emissiveIntensity: 0.36,
+      metalness: 0.78,
       roughness: 0.18,
     });
 
     ringCoords.forEach((pos, idx) => {
+      const surface = Math.max(.15,this.roadHeight(pos.x,pos.z));
+      pos.y = Math.max(pos.y, surface + clearance);
       const mesh = new THREE.Mesh(ringGeo, ringMat);
       mesh.position.set(pos.x, pos.y, pos.z);
       this.root.add(mesh);
@@ -1215,6 +1413,7 @@ export class WayfortMap {
 
     // 3. SIX ROTATING DUTCH WINDMILLS (LEIDEN & KINDERDIJK MOLENS!)
     const millSpots: [number, number, number][] = [
+      [1428, -124, -1.2],
       [-165, 360, 0.4],
       [-230, 420, 0.55],
       [185, 385, -0.4],
@@ -1267,6 +1466,7 @@ export class WayfortMap {
     // 4. VIBRANT STRIPED KEUKENHOF / LEIDEN TULIP FIELDS (BOLLENSTREEK!)
     const tulipPalette = [0xe11d48, 0xfacc15, 0xf97316, 0xec4899, 0xa855f7, 0xef4444];
     const tulipZones: [number, number][] = [
+      [1446, -226],
       [-340, 360],
       [280, 380],
       [-380, -340],
@@ -1342,6 +1542,7 @@ export class WayfortMap {
       [-430, 120, 30, 20, 30],
     ];
 
+    const details = new Masonry();
     extraBlocks.forEach(([bx, bz, bw, bh, bd], idx) => {
       const grp = new THREE.Group();
       grp.position.set(bx, 0, bz);
@@ -1362,6 +1563,22 @@ export class WayfortMap {
       awning.position.y = 5.5;
       grp.add(awning);
 
+      const trim = [0xd8c6ab, 0x899597, 0x995638, 0xdddcd5][idx % 4];
+      details.box(bx, 0.08, bz, bw + 4, 0.14, bd + 4, 0x999995);
+      details.box(bx, bh, bz, bw + 1, 0.75, bd + 1, trim);
+      details.box(bx, bh + 1.6, bz, bw * 0.54, 3, bd * 0.6, 0x536170);
+      for (let j = 0; j < 3; j++) details.box(bx - 5 + j * 4, bh + 3.6, bz, 3, 1, 4, 0x9ca5a6);
+      for (const side of [-1, 1]) {
+        for (let i = -4; i <= 4; i++) {
+          details.box(bx + (i * bw) / 8, bh / 2, bz + (side * bd) / 2, 0.67, bh, 0.86, trim);
+          details.box(bx + (side * bw) / 2, bh / 2, bz + (i * bd) / 8, 0.86, bh, 0.67, trim);
+        }
+        details.box(bx, 2.4, bz + (side * bd) / 2, bw, 4.6, 0.38, 0x244555);
+        details.box(bx + (side * bw) / 2, 2.4, bz, 0.38, 4.6, bd, 0x244555);
+        details.box(bx, 4.4, bz + side * (bd / 2 + 1), 7, 0.26, 2.6, trim);
+        for (const j of [-1, 1])
+          details.box(bx + j * 1.14, 2, bz + side * (bd / 2 + 0.24), 2.13, 4, 0.2, 0x62899b);
+      }
       // Window strips
       for (let wy = 11; wy < bh - 3; wy += 8) {
         const win = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.3, 2.8, bd + 0.3), this.windowEmissiveMat);
@@ -1373,9 +1590,11 @@ export class WayfortMap {
       this.physics.addStaticBox(bx, bh / 2, bz, bw / 2, bh / 2, bd / 2);
     });
 
+    details.build(this.root);
+
     // --- VIBRANT ROADSIDE DUTCH BILLBOARDS ---
     const billboards: [number, number, number, string, string, string][] = [
-      [-28, 95, 0.35, 'HAVENDRIVE  •  ТУРБО-ТЮНИНГ', '#0f172a', '#f97316'],
+      [-28, 95, 0.35, 'ГОРОДСКОЙ ТЮНИНГ  •  ТУРБО', '#0f172a', '#f97316'],
       [28, 205, -0.35, 'СПРИНТ ЧЕРЕЗ МОСТ  •  €47 000', '#1e1b4b', '#facc15'],
       [-28, 395, 0.3, 'НАБЕРЕЖНАЯ  •  АВТОСХОДКА', '#083344', '#ec4899'],
       [260, -28, 0, 'АВТОСАЛОН  •  СУПЕРКАРЫ', '#0f172a', '#00d2ff'],
@@ -1503,6 +1722,7 @@ export class WayfortMap {
       [672, 608, -0.2, 0xef4444, 'assets/models/vehicles/ferrari.glb', 'scuderia-458-italia'],
       // Airport Runway Hangar
       [-28, 1214, Math.PI / 2, 0x38bdf8, 'assets/models/kenney-cars/race.glb', 'stuttgart-911-gt'],
+      ...(this.dutchTownData?.parkedCarSpots ?? []),
     ];
     parkedSpots.forEach(([px, pz, ry, col, glbUrl, specId], idx) => {
       const car = new THREE.Group();
@@ -1510,7 +1730,7 @@ export class WayfortMap {
       car.rotation.y = ry;
       const glow = new THREE.Mesh(
         new THREE.PlaneGeometry(2.5, 4.9),
-        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.42 }),
+        new THREE.MeshBasicMaterial({ color: 0x10141b, transparent: true, opacity: .25, depthWrite: false }),
       );
       glow.rotation.x = -Math.PI / 2;
       glow.position.y = 0.05;
@@ -1589,7 +1809,7 @@ export class WayfortMap {
         puff.position.set((p - 1) * 11, (p % 2) * 2.5, (p % 3 - 1) * 4);
         cg.add(puff);
       }
-      cg.position.set(-900 + (i * 173) % 1800, 125 + (i % 5) * 24, -850 + ((i * 257) % 1700));
+      cg.position.set(-1950 + (i * 233) % 3300, 125 + (i % 5) * 24, -850 + ((i * 257) % 1700));
       this.root.add(cg);
       this.clouds.push({ group: cg, speed: 3.5 + (i % 4) * 1.4 });
     }
@@ -1659,6 +1879,7 @@ export class WayfortMap {
       [-52, 99, 0.8],
       [-21, 185, 0.2],
       [21, 195, -0.3],
+      ...(this.dutchTownData?.bikeSpots ?? []),
     ];
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.85 });
     const leatherMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 });
@@ -1715,21 +1936,21 @@ export class WayfortMap {
 
   private buildInstancedNatureAndLamps() {
     // California Palm Trees lining boulevards, coast, and highway (InstancedMesh = 2 draw calls!)
-    const palmSpots: [number, number][] = [];
+    const candidates: [number, number][] = [];
     for (let z = -660; z <= 480; z += 55) {
       if (Math.abs(z) < 90) continue;
-      palmSpots.push([-17, z], [17, z]);
+      candidates.push([-17, z], [17, z]);
     }
     for (let x = -740; x <= 740; x += 65) {
       if (Math.abs(x) < 100) continue;
-      palmSpots.push([x, -17], [x, 17]);
-      palmSpots.push([x, 515]); // Beachfront palms!
+      candidates.push([x, -17], [x, 17]);
+      candidates.push([x, 515]); // Beachfront palms!
     }
-    for (let i = 0; i < 80; i++) {
-      const angle = (i / 80) * Math.PI * 2;
-      const r = 900 + (i % 5) * 45;
-      palmSpots.push([Math.cos(angle) * r, Math.sin(angle) * r * 0.85]);
+    for (let i = -700; i <= 700; i += 48) {
+      candidates.push([i, -783]);
+      if (i < 500) candidates.push([-843, i], [840, i]);
     }
+    const palmSpots = candidates.filter(([x, z]) => clearOfRoads(x, z, 5.5));
 
     const trunkGeo = new THREE.CylinderGeometry(0.28, 0.48, 10.5, 7);
     const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7c5c3e, roughness: 0.9 });
@@ -1739,6 +1960,7 @@ export class WayfortMap {
 
     const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, palmSpots.length);
     const crowns = new THREE.InstancedMesh(crownGeo, crownMat, palmSpots.length);
+    trunks.name = 'Roadside palms';
     trunks.castShadow = true;
     crowns.castShadow = true;
 
@@ -1759,17 +1981,18 @@ export class WayfortMap {
     this.root.add(trunks, crowns);
 
     // Streetlamps along Downtown & Highways (InstancedMesh)
-    const lampSpots: [number, number][] = [];
+    const lampCandidates: [number, number][] = [];
     for (let x = -760; x <= 760; x += 80) {
-      lampSpots.push([x, -742], [x, 802]);
+      lampCandidates.push([x, -742], [x, 802]);
     }
     for (let z = -680; z <= 740; z += 80) {
-      lampSpots.push([-802, z], [802, z]);
+      lampCandidates.push([-802, z], [802, z]);
     }
     for (let z = -220; z <= 220; z += 44) {
-      lampSpots.push([-14, z], [14, z]);
+      lampCandidates.push([-14, z], [14, z]);
     }
 
+    const lampSpots = lampCandidates.filter(([x, z]) => clearOfRoads(x, z, 1));
     const poleGeo = new THREE.CylinderGeometry(0.14, 0.2, 8.5, 6);
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.4 });
     const bulbGeo = new THREE.SphereGeometry(0.45, 8, 8);
@@ -1824,15 +2047,15 @@ export class WayfortMap {
   update(timeSec: number, isNight: boolean, hideRacePortals = false, dt = 0.016, playerPos?: THREE.Vector3) {
     // Animate streetlights & building windows smoothly at night
     this.lampEmissiveMat.emissiveIntensity = isNight ? 2.6 : 0.15;
-    this.windowEmissiveMat.emissiveIntensity = isNight ? 1.15 : 0.12;
+    this.windowEmissiveMat.emissiveIntensity = isNight ? .54 : .018;
 
     // Gentle ocean wave shimmer
-    this.waterMesh.position.y = 0.03 + Math.sin(timeSec * 1.4) * 0.06;
+    this.waterMesh.position.y = 0.025 + Math.sin(timeSec * 1.4) * 0.018;
 
     // Drift fluffy sky clouds peacefully across the world!
     for (const cl of this.clouds) {
       cl.group.position.x += cl.speed * dt;
-      if (cl.group.position.x > 1050) cl.group.position.x = -1050;
+      if (cl.group.position.x > 1450) cl.group.position.x = -2050;
     }
 
     // Interactive Giant Bouncy Playground Balls (kick on foot or bump with any car!)
@@ -1871,8 +2094,8 @@ export class WayfortMap {
     for (const r of this.cashRings) {
       r.mesh.visible = timeSec >= r.respawnAt;
       if (r.mesh.visible) {
-        r.mesh.rotation.y = timeSec * 2.2;
-        r.mesh.position.y = r.pos.y + Math.sin(timeSec * 3 + r.pos.x) * 0.35;
+        r.mesh.rotation.y = timeSec * .85;
+        r.mesh.position.y = r.pos.y + Math.sin(timeSec * 1.65 + r.pos.x) * this.ringBob;
       }
     }
 

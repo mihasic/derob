@@ -1,3 +1,5 @@
+import { wrapAxis, ROAD_BOUNDS } from '../world/FlightRegion';
+import { fly } from './Flight';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PerformanceUpgrades, VehicleSpec } from '../data/types';
@@ -33,6 +35,8 @@ export class VehiclePhysics {
   public spec: VehicleSpec;
   public upgrades: PerformanceUpgrades;
 
+  public airborne = false;
+  public wheelBaseHeight = .75;
   public gear = 1; // -1=R, 0=N, 1..6
   public transmissionMode: 'auto' | 'manual' = 'auto';
   public nitro = 100;
@@ -108,6 +112,7 @@ export class VehiclePhysics {
       .setCcdEnabled(true)
       .setCanSleep(false);
 
+    if (this.isAirplane) desc.setGravityScale(0);
     this.chassisBody = this.physics.world.createRigidBody(desc);
 
     const massScale = Math.max(0.75, 1 - this.upgrades.weightReduction * 0.07);
@@ -386,7 +391,11 @@ export class VehiclePhysics {
       suspensionLengths.push(vc.wheelSuspensionLength(i) ?? 0.48);
     }
 
-    const isNearGround = groundedWheels >= 1 || (t.y >= 0.3 && t.y < 1.15);
+    this.airborne = groundedWheels === 0;
+    // Track the actual tyre contact plane instead of assuming a fixed chassis offset.
+    const meanTravel = suspensionLengths.reduce((sum,value)=>sum+value,0)/4;
+    this.wheelBaseHeight = .05 + .34 + meanTravel;
+    const isNearGround = !this.airborne;
     if (!isUpsideDown && isNearGround) {
       // Read velocity AFTER vc.updateVehicle so we preserve Rapier suspension & wheel impulses!
       const postLin = this.chassisBody.linvel();
@@ -427,15 +436,13 @@ export class VehiclePhysics {
       }
       this.chassisBody.setLinvel({ x: newVel.x, y: newVel.y, z: newVel.z }, true);
 
-      // Active anti-roll / anti-pitch stabilization + crisp steering yaw assist
+      // Blend toward a wheelbase-based turn rate, limited by available tyre grip.
       const av = this.chassisBody.angvel();
-      let nextYaw = av.y;
-      if (Math.abs(rawSteer) > 0.02 && Math.abs(postFwdSpeed) > 0.8) {
-        const turnSign = postFwdSpeed >= 0 ? 1 : -1;
-        nextYaw = rawSteer * turnSign * THREE.MathUtils.lerp(2.35, 0.92, speedRatio) * (handbrake ? 1.4 : 1.0);
-      } else {
-        nextYaw = av.y * 0.86;
-      }
+      const speed = Math.abs(postFwdSpeed);
+      const targetYaw = postFwdSpeed * Math.tan(this.steerSmoothed) / 2.75;
+      const yawLimit = Math.min(1.75, (handbrake ? 30 : 17) / Math.max(1, speed));
+      const nextYaw = THREE.MathUtils.damp(av.y,
+        THREE.MathUtils.clamp(targetYaw, -yawLimit, yawLimit), handbrake ? 6 : 10, fixedDt);
       // Pull tilt gently back toward flat level so braking & sharp turns NEVER flip the vehicle!
       const righting = upVec.clone().cross(new THREE.Vector3(0, 1, 0));
       const stabX = THREE.MathUtils.clamp(av.x * 0.45 + righting.x * 7.5, -2.5, 2.5);
@@ -447,10 +454,19 @@ export class VehiclePhysics {
       this.chassisBody.setLinvel({ x: postLin.x * 0.94, y: Math.max(-10, postLin.y), z: postLin.z * 0.94 }, true);
     }
 
-    // Keep vehicle inside 3.2km world bounds cleanly
-    if (Math.abs(t.x) > 1520 || Math.abs(t.z) > 1520) {
+    // Keep vehicle inside expanded drivable world bounds cleanly
+    if (
+      t.x < ROAD_BOUNDS.minX - 30 ||
+      t.x > ROAD_BOUNDS.maxX + 30 ||
+      t.z < ROAD_BOUNDS.minZ - 30 ||
+      t.z > ROAD_BOUNDS.maxZ + 30
+    ) {
       this.chassisBody.setTranslation(
-        { x: THREE.MathUtils.clamp(t.x, -1500, 1500), y: Math.max(0.5, t.y), z: THREE.MathUtils.clamp(t.z, -1500, 1500) },
+        {
+          x: THREE.MathUtils.clamp(t.x, ROAD_BOUNDS.minX + 4, ROAD_BOUNDS.maxX - 4),
+          y: Math.max(0.5, t.y),
+          z: THREE.MathUtils.clamp(t.z, ROAD_BOUNDS.minZ + 4, ROAD_BOUNDS.maxZ - 4),
+        },
         true,
       );
     }
@@ -535,62 +551,23 @@ export class VehiclePhysics {
   ): VehiclePhysicsTelemetry {
     const isAirborne = pos.y > 1.4;
     const maxSpeed = this.topSpeedMs * (isBoosting ? 1.32 : 1.0);
-    const minAirCruise = 22; // gentle glide speed so the plane stays smoothly airborne!
+    const jet = this.spec.modelKind === 'proc_jet';
+    const next = fly(dt, this.planeSpeedMs, this.chassisBody.linvel().y, this.planeRoll,
+      this.planeHeading, isAirborne, jet ? 42 : 19, maxSpeed, (jet ? 4.3 : 6) * (isBoosting ? 1.4 : 1),
+      throttle, brake, steer, climb);
+    this.planeSpeedMs = next.speed;
+    this.planeHeading = next.heading;
+    this.planeRoll = next.bank;
+    this.planePitch = -Math.atan2(next.climb, Math.max(12,next.speed));
 
-    if (throttle > 0.05) {
-      const accel = (isBoosting ? 46 : 30) * throttle;
-      this.planeSpeedMs = Math.min(maxSpeed, this.planeSpeedMs + accel * dt);
-    } else if (brake > 0.05) {
-      const decel = isAirborne ? 18 * brake : 32 * brake;
-      this.planeSpeedMs = Math.max(isAirborne ? minAirCruise * 0.7 : 0, this.planeSpeedMs - decel * dt);
-    } else {
-      if (isAirborne) {
-        // Gentle cruise bleed down toward comfortable glide speed
-        if (this.planeSpeedMs > minAirCruise) {
-          this.planeSpeedMs = Math.max(minAirCruise, this.planeSpeedMs - 4.5 * dt);
-        } else {
-          this.planeSpeedMs += (minAirCruise - this.planeSpeedMs) * Math.min(1, dt * 1.5);
-        }
-      } else {
-        this.planeSpeedMs = Math.max(0, this.planeSpeedMs - 10 * dt);
-      }
-    }
-
-    // Climb & descent pitch control
-    let targetPitch = 0;
-    let verticalVel = 0;
-    if (climb) {
-      // Allow easy takeoff as soon as you press Space (gives helpful thrust if accelerating!)
-      if (this.planeSpeedMs < 24) this.planeSpeedMs = Math.min(maxSpeed, this.planeSpeedMs + 24 * dt);
-      targetPitch = -0.30; // Three.js +Z forward: negative X rotation pitches nose UP!
-      verticalVel = isBoosting ? 24 : 18;
-    } else if (brake > 0.15 && isAirborne) {
-      targetPitch = 0.22; // gentle nose-down descent for landing
-      verticalVel = -14;
-    } else if (isAirborne) {
-      targetPitch = 0;
-      verticalVel = 0;
-    } else {
-      targetPitch = 0;
-      verticalVel = pos.y > 0.78 ? -4 : 0;
-    }
-
-    // Smooth yaw turn & realistic wing bank (roll) when turning in the sky!
-    const turnRate = isAirborne ? 1.45 : this.planeSpeedMs > 1 ? 1.75 : 0.85;
-    this.planeHeading += steer * turnRate * dt;
-    const targetRoll = isAirborne ? -steer * 0.44 : 0;
-
-    this.planePitch += (targetPitch - this.planePitch) * Math.min(1, dt * 6.5);
-    this.planeRoll += (targetRoll - this.planeRoll) * Math.min(1, dt * 7.0);
-
-    const euler = new THREE.Euler(this.planePitch, this.planeHeading, this.planeRoll, 'YXZ');
+    const euler = new THREE.Euler(this.planePitch, this.planeHeading, -this.planeRoll, 'YXZ');
     const q = new THREE.Quaternion().setFromEuler(euler);
     this.chassisBody.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
     this.chassisBody.setAngvel({ x: 0, y: 0, z: 0 }, true);
 
     const horizFwdX = Math.sin(this.planeHeading);
     const horizFwdZ = Math.cos(this.planeHeading);
-    let vy = verticalVel;
+    let vy = next.climb;
     if (pos.y <= 0.75 && vy < 0) vy = 0;
     if (pos.y >= 340 && vy > 0) vy = 0;
 
@@ -599,10 +576,10 @@ export class VehiclePhysics {
       true,
     );
 
-    // Keep airplane cleanly inside the 3.2km world sky & above runway floor
-    const clampedX = THREE.MathUtils.clamp(pos.x, -1480, 1480);
+    // Wrap without resetting flight controls.
+    const clampedX = wrapAxis(pos.x);
     const clampedY = THREE.MathUtils.clamp(pos.y, 0.72, 345);
-    const clampedZ = THREE.MathUtils.clamp(pos.z, -1480, 1480);
+    const clampedZ = wrapAxis(pos.z);
     if (clampedX !== pos.x || clampedY !== pos.y || clampedZ !== pos.z) {
       this.chassisBody.setTranslation({ x: clampedX, y: clampedY, z: clampedZ }, true);
     }
@@ -645,6 +622,8 @@ export class VehiclePhysics {
     speedKmh: number,
     hardCrashOccurred: boolean,
   ): VehiclePhysicsTelemetry {
+    const x = wrapAxis(pos.x), z = wrapAxis(pos.z);
+    if(x!==pos.x || z!==pos.z)this.chassisBody.setTranslation({x,y:pos.y,z},true);
     const liftVel = climb ? 18 : brake > 0.2 && pos.y > 1.2 ? -12 : pos.y > 1.2 ? 0.15 : 0;
     const push = (throttle - brake * 0.4) * (isBoosting ? 48 : 32);
     const nextVel = vel.clone().addScaledVector(fwd, push * dt);

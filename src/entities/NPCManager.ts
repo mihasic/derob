@@ -1,3 +1,5 @@
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { sleeve, forearm, trousers } from './CharacterGeometry';
 import * as THREE from 'three';
 import type { Vec3Tuple } from '../data/types';
 
@@ -72,28 +74,42 @@ export class NPCManager {
     const pantsMat = new THREE.MeshStandardMaterial({ color: pantsHex, roughness: 0.8 });
     const hairMat = new THREE.MeshStandardMaterial({ color: hairHex, roughness: 0.6 });
 
-    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.7, 0.34), shirtMat);
+    const torso = new THREE.Mesh(new RoundedBoxGeometry(.57,.72,.34,2,.085), shirtMat);
     torso.position.y = 1.1;
     torso.castShadow = true;
     g.add(torso);
 
-    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.35, 14), skinMat);
+    const head = new THREE.Mesh(new RoundedBoxGeometry(.367,.426,.378,3,.145), skinMat);
     head.position.y = 1.68;
     head.castShadow = true;
     g.add(head);
 
-    const hair = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.46), hairMat);
+    const hair = new THREE.Mesh(new RoundedBoxGeometry(.399,.214,.409,3,.102), hairMat);
     hair.position.y = 1.88;
     g.add(hair);
 
-    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.64, 0.22), shirtMat);
-    leftArm.position.set(-0.44, 1.1, 0);
-    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.64, 0.22), shirtMat);
-    rightArm.position.set(0.44, 1.1, 0);
-    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.72, 0.26), pantsMat);
-    leftLeg.position.set(-0.16, 0.38, 0);
-    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.72, 0.26), pantsMat);
-    rightLeg.position.set(0.16, 0.38, 0);
+    const dark = new THREE.MeshStandardMaterial({color:0x26242a});
+    const arm = (side:number) => {
+      const upper = new THREE.Mesh(sleeve,shirtMat);
+      upper.position.set(side*.356,1.39,0);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(.082,10,8),skinMat);
+      hand.position.set(0,-.61,.012);
+      upper.add(new THREE.Mesh(forearm,skinMat),hand);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(.019,8,6),dark);
+      eye.position.set(side*.068,1.685,.187);
+      g.add(eye);
+      return upper;
+    };
+    const leg = (side:number) => {
+      const thigh = new THREE.Mesh(trousers,pantsMat);
+      thigh.position.set(side*.137,.76,0);
+      const shoe = new THREE.Mesh(new RoundedBoxGeometry(.222,.167,.365,2,.06),dark);
+      shoe.position.set(0,-.67,.04);
+      thigh.add(shoe);
+      return thigh;
+    };
+    const leftArm=arm(-1), rightArm=arm(1);
+    const leftLeg=leg(-1), rightLeg=leg(1);
     g.add(leftArm, rightArm, leftLeg, rightLeg);
 
     return { g, leftArm, rightArm, leftLeg, rightLeg };

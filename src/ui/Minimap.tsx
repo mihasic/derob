@@ -45,13 +45,28 @@ export const Minimap: React.FC = () => {
       const toX = (wx: number) => (wx - px) * scale;
       const toY = (wz: number) => (wz - pz) * scale;
 
-      // South Bay Ocean Water
+      // South Bay Ocean Water (widened across expanded western coastline)
       ctx.fillStyle = '#0c4a6e';
-      ctx.fillRect(toX(-1700), toY(640), 3400 * scale, 1200 * scale);
+      ctx.fillRect(toX(-3500), toY(640), 7000 * scale, 1400 * scale);
+
+      // Golden sandy beach & waterfront causeway shoulders
+      ctx.fillStyle = '#78684b';
+      ctx.fillRect(toX(-2450), toY(540), 4200 * scale, 120 * scale);
+      ctx.fillRect(toX(-866), toY(788), 1732 * scale, 66 * scale);
+      ctx.fillRect(toX(-27), toY(682), 54 * scale, 410 * scale);
+      ctx.fillRect(toX(-402), toY(1058), 804 * scale, 364 * scale);
 
       // Downtown Plaza Slab
       ctx.fillStyle = '#1e293b';
       ctx.fillRect(toX(-260), toY(-260), 520 * scale, 520 * scale);
+
+      // Molendam Dutch Town Square & Central Canal (Molengracht)
+      ctx.fillStyle = '#2c2620';
+      ctx.fillRect(toX(-1464), toY(-186), 132 * scale, 170 * scale);
+      ctx.fillStyle = '#0c4a6e';
+      ctx.fillRect(toX(-1528), toY(-230), 16 * scale, 460 * scale);
+      ctx.fillRect(toX(-1265), toY(-39), 400 * scale, 10 * scale);
+      ctx.fillRect(toX(-1265), toY(29), 400 * scale, 10 * scale);
 
       // Road Network
       ctx.lineCap = 'round';

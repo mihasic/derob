@@ -1,3 +1,4 @@
+import {wrapAxis, strips} from '../world/FlightRegion';
 import React, { useEffect, useState } from 'react';
 import {
   Award,
@@ -9,6 +10,7 @@ import {
   Home,
   MapPin,
   ParkingSquareOff,
+  PlaneTakeoff,
   Radar,
   Settings,
   Shield,
@@ -99,6 +101,81 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
   const hideFreeRoamHud = activeModal === 'dealership' || activeModal === 'customize' || activeModal === 'brookhaven_rp';
   const equippedToolInfo = BACKPACK_TOOLS.find((t) => t.id === equippedTool);
 
+  const engine = engineRef.current;
+  const field = engine?.map.airfield;
+  if (engine?.parachute.visible) {
+    const chute = engine.parachute;
+    return <div className="fixed inset-0 pointer-events-none z-20 text-white">
+      <div className="absolute top-5 left-1/2 -translate-x-1/2 de-glass px-6 py-3 rounded-xl">
+        Парашют · {Math.round(chute.position.y)} м
+      </div>
+      <div className="absolute bottom-5 w-full flex justify-center flex-wrap gap-2">
+        {([['left','A ◀'],['right','D ▶'],['forward','W Вперёд'],['backward','S Быстрый спуск']] as const).map(([key,label])=>
+          <button key={key} className="pointer-events-auto touch-none de-glass rounded-xl p-4"
+            onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);chute.held.add(key)}}
+            onLostPointerCapture={()=>chute.held.delete(key)}>{label}</button>)}
+      </div>
+    </div>;
+  }
+  if (engine && field?.active) {
+    const plane = field.active;
+    const pos = plane.group.position;
+    const bearing = (angle: number) => ((Math.round(180 - (angle * 180) / Math.PI) % 360) + 360) % 360;
+    const nearest = strips.map(strip=>{
+      const dx=wrapAxis(strip.x-pos.x),dz=wrapAxis(strip.z-pos.z);
+      return {label:strip.label,heading:bearing(Math.atan2(dx,dz)),distance:Math.round(Math.hypot(dx,dz))};
+    }).sort((a,b)=>a.distance-b.distance)[0];
+    return (
+      <div className="fixed inset-0 pointer-events-none z-20 text-white">
+        <div className="absolute top-5 left-1/2 -translate-x-1/2 de-glass px-6 py-3 rounded-xl text-center whitespace-nowrap">
+          <div className="text-xs tracking-widest text-cyan-300">
+            {plane.name} · {field.message}
+          </div>
+          <div className="font-mono text-lg">
+            {Math.round(field.speed * 3.6)} км/ч　 {Math.round(pos.y)} м　 {Math.round(field.climb)} м/с
+          </div>
+          <div className="text-xs">
+            {plane.rotorcraft?'Пробел ↑ · S ↓ · W вперёд': 'Взлёт от '+Math.ceil(plane.stall * 3.6)+' км/ч'} · Курс {bearing(field.heading)}° · ВПП {nearest.label} {nearest.heading}° /{' '}
+            {nearest.distance} м
+          </div>
+        </div>
+        <button
+          className="absolute top-32 sm:top-5 right-4 pointer-events-auto de-glass rounded-xl p-3"
+          onClick={() => engine.returnToHangar()}
+        >
+          R · На стоянку
+        </button>
+        <button className="absolute top-32 sm:top-5 left-4 pointer-events-auto de-glass rounded-xl p-3"
+          onClick={()=>engine.toggleEnterExitVehicle()} disabled={pos.y<=.16 && field.speed>=2}>
+          {pos.y>.16?'F · Прыжок с парашютом':field.speed>=2?'S · Остановитесь для выхода':'F · Выйти'}
+        </button>
+        <div className="absolute bottom-5 w-full flex flex-wrap justify-center gap-2">
+          {(
+            [
+              ['left', 'A ◀'],
+              ['right', 'D ▶'],
+              ['forward', 'W Газ'],
+              ['backward', 'S ↓ Тормоз'],
+              ['handbrake', 'Space ↑'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              className="pointer-events-auto touch-none select-none de-glass rounded-xl px-4 py-4 active:bg-cyan-700"
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                field.held.add(key);
+              }}
+              onLostPointerCapture={() => field.held.delete(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 pointer-events-none z-20">
       {/* Free-Roam HUD */}
@@ -146,6 +223,17 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
               >
                 <Home className="w-4 h-4 text-purple-400" />
                 <span className="hidden sm:inline">Домой</span>
+              </button>
+
+              <button
+                onClick={() => engineRef.current?.teleportToAirport()}
+                data-testid="quick-airport-btn"
+                title="К ангару аэропорта"
+                aria-label="Аэропорт"
+                className="de-glass rounded-2xl px-3 py-2 flex items-center gap-1.5 text-xs font-bold text-sky-200 hover:text-white border-sky-400/45 hover:bg-sky-500/25 transition"
+              >
+                <PlaneTakeoff className="w-4 h-4 text-sky-400" />
+                <span className="hidden lg:inline">Аэропорт</span>
               </button>
 
               <button

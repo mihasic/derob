@@ -1,3 +1,5 @@
+import { HALF_WORLD, dryLand } from '../world/FlightRegion';
+import { Parachute } from '../entities/Parachute';
 import * as THREE from 'three';
 import type { OwnedVehicle, Vec3Tuple } from '../data/types';
 import { createDefaultCustomization, DEFAULT_UPGRADES, getVehicleSpec } from '../data/vehicles';
@@ -15,7 +17,7 @@ import { VehicleEntity, type VehicleLightingState } from '../entities/VehicleEnt
 import { TrafficManager } from '../entities/TrafficManager';
 import { NPCManager } from '../entities/NPCManager';
 import { CatManager } from '../entities/CatManager';
-import { WayfortMap } from '../world/WayfortMap';
+import { MAP_POIS, WayfortMap } from '../world/WayfortMap';
 import { BrookhavenTown } from '../world/BrookhavenTown';
 import {
   BROOKHAVEN_HOME_PARKING_HEADING,
@@ -50,6 +52,7 @@ export class GameEngine {
   public npcs!: NPCManager;
   public cats!: CatManager;
   public avatar: PlayerAvatar;
+  public parachute = new Parachute();
   public characterPhysics!: CharacterPhysics;
   public sound: SoundEngine;
   public particles!: ParticleSystem;
@@ -122,6 +125,20 @@ export class GameEngine {
   private elapsedSec = 0;
   private fpsFrames = 0;
   private fpsTimer = 0;
+  private resolutionPressure = 0;
+
+  private adaptResolution(fps: number) {
+    // Require sustained pressure or headroom before reallocating the drawing buffer.
+    const direction = fps < 42 ? -1 : fps >= 58 ? 1 : 0;
+    if (direction !== Math.sign(this.resolutionPressure)) this.resolutionPressure = 0;
+    this.resolutionPressure += direction;
+    if (this.resolutionPressure > -3 && this.resolutionPressure < 12) return;
+    this.resolutionPressure = 0;
+    const current = this.renderer.getPixelRatio();
+    const ceiling = Math.min(window.devicePixelRatio || 1, 1.5);
+    const next = Math.min(ceiling, Math.max(1, current + direction * 0.25));
+    if (next !== current) this.renderer.setPixelRatio(next);
+  }
 
   constructor(private container: HTMLElement) {
     this.scene = new THREE.Scene();
@@ -130,9 +147,8 @@ export class GameEngine {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
-      preserveDrawingBuffer: true, // Enables crisp Playwright screenshots
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -146,6 +162,7 @@ export class GameEngine {
     this.cameraCtrl = new CameraController(this.camera);
     this.physics = new PhysicsWorld();
     this.avatar = new PlayerAvatar();
+    this.scene.add(this.parachute);
     this.sound = new SoundEngine();
     this.particles = new ParticleSystem(this.scene);
 
@@ -173,6 +190,7 @@ export class GameEngine {
 
   async init() {
     await this.physics.init();
+    if (this.disposed) return;
     this.cameraCtrl.setRaycaster((origin, dir, maxDist) => this.physics.castStaticRay(origin, dir, maxDist));
     this.map = new WayfortMap(this.scene, this.physics, this.assets);
     this.map.build();
@@ -182,7 +200,7 @@ export class GameEngine {
     this.characterPhysics = new CharacterPhysics(this.physics, this.avatarPos);
     this.npcs = new NPCManager(this.scene);
     this.cats = new CatManager(this.scene);
-    this.raceManager = new RaceManager(this.scene, this.assets, this.sound);
+    this.raceManager = new RaceManager(this.scene, this.assets, this.sound, this.map.roadHeight);
     this.traffic = new TrafficManager(this.scene, this.assets);
 
     // Non-blocking HDRI load so startup is instant
@@ -197,6 +215,15 @@ export class GameEngine {
       this.spawnOwnedVehicle(initialOwned, { x: 8, y: 0.5, z: 16 }, 0);
     }
 
+    if (store.checkpoint) {
+      const { x, y, z, heading } = store.checkpoint;
+      if ([x, y, z, heading].every(Number.isFinite) && Math.max(Math.abs(x), Math.abs(z)) <= HALF_WORLD)
+        this.teleportTo({ x, y, z }, heading);
+    }
+    if (store.followingCatIds.length > 0) {
+      this.cats.restoreFollowingCats(store.followingCatIds, this.avatarPos, this.avatarHeading);
+    }
+    window.addEventListener('pagehide', this.saveCheckpoint);
     this.refreshHouseDisplays();
     this.syncAvatarFromStore();
     this.exposeDebugHandle();
@@ -204,6 +231,17 @@ export class GameEngine {
     this.clock.start();
     this.loop();
   }
+
+  // Resume on foot at the last stable location, never in midair or during a race.
+  private saveCheckpoint = () => {
+    if (this.isInVehicle || this.raceManager.activeRace || this.testDriveSpecId || !this.avatarGrounded) return;
+    const { x, y, z } = this.avatarPos;
+    const heading = this.avatarHeading;
+    const prev = useGameStore.getState().checkpoint;
+    if (prev && Math.hypot(x - prev.x, y - prev.y, z - prev.z) < 0.1 && Math.abs(heading - prev.heading) < 0.05)
+      return;
+    useGameStore.setState({ checkpoint: { x, y, z, heading } });
+  };
 
   private bindInputActions() {
     this.input.on('enterExit', () => this.toggleEnterExitVehicle());
@@ -259,7 +297,9 @@ export class GameEngine {
       const modeRu: Record<string, string> = { chase: 'Позади', far: 'Дальняя', hood: 'Капот', cockpit: 'Салон', cinematic: 'Кино' };
       useGameStore.getState().pushToast(`Камера: ${modeRu[mode] ?? mode}`, 'info');
     });
-    this.input.on('recoverVehicle', () => this.recoverOrCheckpointReset());
+    this.input.on('recoverVehicle', () =>
+      this.map.airfield.active ? this.returnToHangar() : this.recoverOrCheckpointReset(),
+    );
     this.input.on('toggleDoors', () => {
       if (!this.activeVehicleEntity) return;
       this.lightState.doorsOpen = !this.lightState.doorsOpen;
@@ -293,7 +333,7 @@ export class GameEngine {
         pos = { x: 740, y: 0.5, z: 920 };
         heading = 0;
       } else if (spec.category === 'Aircraft') {
-        pos = { x: 0, y: 0.75, z: 1240 };
+        pos = { x: -245, y: 0.75, z: 1240 };
         heading = Math.PI / 2;
       }
     }
@@ -369,11 +409,17 @@ export class GameEngine {
       spec.category === 'Boat'
         ? { x: 740, y: 0.5, z: 920 }
         : spec.category === 'Aircraft'
-          ? { x: 0, y: 0.75, z: 1240 }
+          ? { x: -245, y: 0.75, z: 1240 }
           : { x: 0, y: 0.5, z: 10 };
 
     this.activeVehicleEntity = new VehicleEntity(spec, createDefaultCustomization(spec), this.assets);
-    this.activeVehiclePhysics = new VehiclePhysics(this.physics, spec, { ...DEFAULT_UPGRADES }, spawnPos, 0);
+    this.activeVehiclePhysics = new VehiclePhysics(
+      this.physics,
+      spec,
+      { ...DEFAULT_UPGRADES },
+      spawnPos,
+      spec.category === 'Aircraft' ? Math.PI / 2 : 0,
+    );
     this.scene.add(this.activeVehicleEntity.root);
     telemetry.hasActiveVehicle = true;
     telemetry.activeOwnedVehicleId = null;
@@ -468,7 +514,11 @@ export class GameEngine {
       }
     } else if (tool === 'coffee') {
       this.coffeeBoostUntil = this.elapsedSec + 15;
-      this.avatar.playConsumeAnimation();
+      this.avatar.playConsumeAnimation(() => {
+        if (useGameStore.getState().equippedTool !== 'coffee') return;
+        store.setEquippedTool('none');
+        this.syncAvatarFromStore();
+      });
       this.sound.playTone(620, 0.1, 'sine', 0.12);
       setTimeout(() => this.sound.playTone(840, 0.14, 'sine', 0.12), 110);
       this.particles.emitBurst(new THREE.Vector3(focus.x, focus.y + 1.5, focus.z), 0x34d399, 12);
@@ -558,6 +608,11 @@ export class GameEngine {
     return this.cats?.attachFollowingCatToVehicle(this.activeVehicleEntity.catSeatAnchor) ?? [];
   }
 
+  private syncFollowingCatsToStore() {
+    const ids = this.cats?.getFollowingCats().map((c) => c.id) ?? [];
+    useGameStore.getState().setFollowingCatIds(ids);
+  }
+
   dismissCat(catId: string) {
     const dropPos = this.isInVehicle && this.activeVehiclePhysics
       ? (() => {
@@ -567,6 +622,7 @@ export class GameEngine {
       : undefined;
     const cat = this.cats?.unfollowCat(catId, dropPos);
     if (cat) {
+      this.syncFollowingCatsToStore();
       this.sound.playTone(420, 0.1, 'triangle', 0.1);
       useGameStore.getState().pushToast(`🐾 ${cat.name} больше не ходит за вами.`, 'info');
     }
@@ -581,6 +637,7 @@ export class GameEngine {
       : undefined;
     const count = this.cats?.unfollowAllCats(dropPos) ?? 0;
     if (count > 0) {
+      this.syncFollowingCatsToStore();
       this.sound.playTone(380, 0.12, 'triangle', 0.1);
       useGameStore.getState().pushToast('🐾 Котики больше не ходят за вами.', 'info');
     }
@@ -665,13 +722,90 @@ export class GameEngine {
     return best;
   }
 
+  private deployParachute(heading: number, speed: number) {
+    this.avatarGrounded = false;
+    this.avatarVelY = 0;
+    this.parachute.deploy(this.avatarPos,heading,speed);
+  }
+
+  private glide(dt: number) {
+    const chute = this.parachute;
+    const delta = chute.step(dt,this.input.state);
+    const result = this.characterPhysics.move(delta.x,delta.y,delta.z);
+    this.avatarPos.copy(result.feetPos);
+    this.avatarHeading = chute.heading;
+    this.avatar.root.position.copy(this.avatarPos);
+    this.avatar.root.rotation.y = chute.heading;
+    this.avatarGrounded = result.grounded;
+    this.avatar.update(dt,1,result.grounded,!result.grounded);
+    chute.position.copy(this.avatarPos);
+    if (result.grounded) {
+      chute.visible = false;
+      chute.held.clear();
+      this.cameraCtrl.orbitYaw = chute.heading + Math.PI;
+      if (!dryLand(this.avatarPos.x,this.avatarPos.z)) {
+        this.teleportToAirport();
+        useGameStore.getState().pushToast('Спасатели доставили вас на аэродром.', 'info');
+      }
+      this.saveCheckpoint();
+    }
+  }
+
+  private flightInteraction() {
+    if (this.parachute.visible) return true;
+    const field = this.map.airfield;
+    if (field.active) {
+      const { group, jet } = field.active;
+      const airborne = group.position.y > .16;
+      if (!airborne && field.speed >= 2) {
+        field.message = 'Сначала остановитесь';
+        return true;
+      }
+      const offset = new THREE.Vector3(jet ? -5 : -2, airborne ? 1 : 0, jet ? 10 : 2)
+        .applyAxisAngle(new THREE.Vector3(0,1,0),field.heading);
+      this.avatarPos.copy(group.position).add(offset);
+      this.avatarHeading = field.heading;
+      this.avatar.root.position.copy(this.avatarPos);
+      this.avatar.root.visible = true;
+      this.characterPhysics.setEnabled(true,this.avatarPos);
+      this.cameraCtrl.orbitYaw = field.heading + Math.PI;
+      field.park(airborne);
+      if (airborne) this.deployParachute(field.heading,field.speed);
+      return true;
+    }
+    if (
+      this.isInVehicle ||
+      this.raceManager.activeRace ||
+      this.testDriveSpecId ||
+      useGameStore.getState().activeModal !== 'none' ||
+      !field.board(this.avatarPos)
+    )
+      return false;
+    this.saveCheckpoint();
+    this.characterPhysics.setEnabled(false);
+    this.avatar.root.visible = false;
+    return true;
+  }
+
+  returnToHangar(reason?: string) {
+    this.map.airfield.park();
+    this.characterPhysics.setEnabled(true,this.avatarPos);
+    this.avatar.root.visible = true;
+    if (reason) useGameStore.getState().pushToast(reason + ' • Возврат в ангар', 'warn');
+  }
+
   toggleEnterExitVehicle() {
+    if (this.flightInteraction()) return;
     if (this.isInVehicle) {
       if (this.raceManager.activeRace) {
         useGameStore.getState().pushToast('Завершите или покиньте гонку перед выходом!', 'warn');
         return;
       }
+      const jump = this.activeVehicleEntity?.spec.category === 'Aircraft' &&
+        this.activeVehiclePhysics && this.activeVehiclePhysics.chassisBody.translation().y > 2;
+      const speed = telemetry.speedKmh / 3.6;
       this.exitActiveVehicle();
+      if (jump) this.deployParachute(this.avatarHeading,speed);
       return;
     }
     // Check if standing near ANY parked street/showroom/emergency car first!
@@ -721,6 +855,19 @@ export class GameEngine {
     }
     this.teleportTo({ x: -64, y: 0.05, z: 112 }, Math.PI);
     useGameStore.getState().pushToast('☕ Добро пожаловать в кофейню! Нажмите [E] у стойки.', 'info');
+  }
+
+  teleportToAirport() {
+    if (this.raceManager.activeRace) {
+      useGameStore.getState().pushToast('Сначала завершите гонку.', 'warn');
+      return;
+    }
+    this.endTestDrive();
+    if (this.isInVehicle) this.exitActiveVehicle();
+    const airport = MAP_POIS.find(p => p.id === 'poi-airport')!;
+    this.avatarVelY = 0;
+    this.teleportTo(airport.pos, airport.heading);
+    this.setGpsTarget(null);
   }
 
   teleportToHome() {
@@ -813,7 +960,7 @@ export class GameEngine {
         const spec = getVehicleSpec(owned.specId);
         const displayCar = new VehicleEntity(spec, owned.customization, this.assets);
         const slot = house.displaySlots[idx];
-        displayCar.root.position.set(slot.pos.x, slot.pos.y, slot.pos.z);
+        displayCar.root.position.set(slot.pos.x, this.map.roadHeight(slot.pos.x,slot.pos.z), slot.pos.z);
         displayCar.root.rotation.y = slot.heading;
         this.houseDisplayGroup.add(displayCar.root);
       });
@@ -837,6 +984,7 @@ export class GameEngine {
   }
 
   private handleInteractKey() {
+    if (this.flightInteraction()) return;
     const store = useGameStore.getState();
     if (store.activeModal !== 'none') return;
 
@@ -984,6 +1132,7 @@ export class GameEngine {
         this.sound.playCatMeow();
         this.particles.emitBurst(new THREE.Vector3(nearCat.pos.x, nearCat.pos.y + 0.7, nearCat.pos.z), 0xf472b6, 14);
         if (res && res.newlyFollowing) {
+          this.syncFollowingCatsToStore();
           store.addCash(250, 15);
           const squadMsg =
             res.totalFollowing > 1
@@ -1045,6 +1194,7 @@ export class GameEngine {
   }
 
   private getFocusPos(): THREE.Vector3 {
+    if (this.map.airfield.active) return this.map.airfield.active.group.position.clone();
     if (this.isInVehicle && this.activeVehiclePhysics) {
       const t = this.activeVehiclePhysics.chassisBody.translation();
       return new THREE.Vector3(t.x, t.y, t.z);
@@ -1168,14 +1318,16 @@ export class GameEngine {
     if (this.disposed) return;
     this.rafId = requestAnimationFrame(this.loop);
 
-    const dt = Math.min(this.clock.getDelta(), 0.05);
+    const frameTime = this.clock.getDelta();
+    const dt = Math.min(frameTime, 0.05);
     this.elapsedSec += dt;
 
     // FPS counter
     this.fpsFrames++;
-    this.fpsTimer += dt;
+    this.fpsTimer += frameTime;
     if (this.fpsTimer >= 0.5) {
       telemetry.fps = Math.round(this.fpsFrames / this.fpsTimer);
+      this.adaptResolution(telemetry.fps);
       this.fpsFrames = 0;
       this.fpsTimer = 0;
     }
@@ -1211,7 +1363,9 @@ export class GameEngine {
       const carQuat = new THREE.Quaternion(vr.x, vr.y, vr.z, vr.w);
       const carUp = new THREE.Vector3(0, 1, 0).applyQuaternion(carQuat);
       // Align visual wheels flush with the road surface (offsetting chassis center height cleanly!)
-      const visualOffset = this.activeVehicleEntity.spec.category === 'Boat' || this.activeVehicleEntity.spec.category === 'Aircraft' ? -0.35 : -0.45;
+      const {category} = this.activeVehicleEntity.spec;
+      const visualOffset = category === 'Boat' || category === 'Aircraft' ? -.35 :
+        -this.activeVehiclePhysics.wheelBaseHeight + .06;
       this.activeVehicleEntity.root.position.set(
         vt.x + carUp.x * visualOffset,
         vt.y + carUp.y * visualOffset,
@@ -1332,7 +1486,7 @@ export class GameEngine {
       if (this.isInVehicle && this.activeVehicleEntity.spec.category !== 'Aircraft') {
         const carWorldPos = new THREE.Vector3(vt.x, vt.y, vt.z);
         // 1. Airtime Stunt Jump Bonus
-        if (vt.y > 1.75) {
+        if (this.activeVehiclePhysics.airborne) {
           this.airborneSec += dt;
         } else {
           if (this.airborneSec >= 0.55) {
@@ -1424,16 +1578,26 @@ export class GameEngine {
     }
 
     // 3. On-foot avatar update
-    this.updateOnFoot(dt, !modalOpen);
+    const field = this.map.airfield;
+    if (field.active) {
+      const reason = field.step(dt, this.input.state);
+      if (reason) this.returnToHangar(reason);
+    } else if (this.parachute.visible) this.glide(dt);
+    else this.updateOnFoot(dt, !modalOpen);
 
     // 4. Focus position & Playtime milestone ticker
     const focusPos = this.getFocusPos();
     telemetry.isInVehicle = this.isInVehicle;
     telemetry.playerPos = { x: focusPos.x, y: focusPos.y, z: focusPos.z };
-    telemetry.playerHeading = this.isInVehicle ? telemetry.vehicleHeading : this.avatarHeading;
+    telemetry.playerHeading = field.active
+      ? field.heading
+      : this.isInVehicle
+        ? telemetry.vehicleHeading
+        : this.avatarHeading;
 
     this.playtimeAccumulator += dt;
     if (this.playtimeAccumulator >= 5) {
+      this.saveCheckpoint();
       store.tickPlaytime(5);
       this.playtimeAccumulator = 0;
     }
@@ -1558,11 +1722,16 @@ export class GameEngine {
         }
       }
     }
+    const nearby = field.nearby(this.avatarPos);
+    if (nearby && !this.isInVehicle && !modalOpen && !this.testDriveSpecId && !this.raceManager.activeRace)
+      prompt = '[F / E] Сесть за штурвал • ' + nearby.name;
     telemetry.nearPrompt = prompt;
     telemetry.inGarageBay = inGarage;
 
     // 6. Camera Update (Studio Turntable vs Garage vs Brookhaven Avatar Studio vs Driving vs On-Foot)
-    if (store.activeModal === 'dealership' && this.previewEntity) {
+    if (this.parachute.visible) this.parachute.follow(this.camera);
+    else if (field.active) field.camera(this.camera);
+    else if (store.activeModal === 'dealership' && this.previewEntity) {
       this.cameraCtrl.updateStudioOrbit(dt, this.studioPos, !this.input.isRightDragging, 6.2, 1.9);
     } else if (store.activeModal === 'customize' && this.activeVehicleEntity) {
       this.cameraCtrl.updateStudioOrbit(dt, this.activeVehicleEntity.root.position, !this.input.isRightDragging, 5.8, 1.6);
@@ -1583,8 +1752,27 @@ export class GameEngine {
     }
 
     // 7. Render
-    this.renderer.render(this.scene, this.camera);
+    this.renderView(this.camera, field.active ? 10 : this.parachute.visible ? 4 : 0.15);
   };
+
+  renderView(camera: THREE.PerspectiveCamera, maxNear: number) {
+    // The chase camera has ample clearance. Use it for distant terrain precision
+    // while retaining hardware early depth rejection and close-up ground views.
+    const near = THREE.MathUtils.clamp((camera.position.y - 20) * 0.1, 0.15, maxNear);
+    if (camera.near !== near) {
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    }
+    // When a wall pushes the camera against the player, keep the room visible.
+    const avatar = this.avatar.root;
+    const visible = avatar.visible;
+    if (visible && !this.isInVehicle && Math.hypot(camera.position.x - avatar.position.x,
+      camera.position.z - avatar.position.z) < 1.5 && Math.abs(camera.position.y - avatar.position.y) < 3) {
+      avatar.visible = false;
+    }
+    this.renderer.render(this.scene, camera);
+    avatar.visible = visible;
+  }
 
   private onResize = () => {
     const w = this.container.clientWidth;
@@ -1619,6 +1807,7 @@ export class GameEngine {
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    window.removeEventListener('pagehide', this.saveCheckpoint);
     window.removeEventListener('resize', this.onResize);
     this.input.dispose();
     this.destroyActiveVehicle();

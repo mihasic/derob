@@ -81,6 +81,7 @@ export class LightingSystem {
     });
 
     this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(2400, 32, 20), this.skyMat);
+    this.skyDome.renderOrder = 1000; // Shade only sky pixels left uncovered by opaque geometry.
     scene.add(this.skyDome);
   }
 

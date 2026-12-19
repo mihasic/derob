@@ -4,7 +4,6 @@ import {
   Flame,
   Gauge,
   Home,
-  Lock,
   Paintbrush,
   ParkingSquareOff,
   Sliders,
@@ -45,21 +44,27 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
   const tuningKits = useGameStore((s) => s.tuningKits);
   const ownedVehicles = useGameStore((s) => s.ownedVehicles);
   const activeVehicleId = useGameStore((s) => s.activeVehicleId);
-  const mobileUnlocked = useGameStore((s) => s.mobileCustomizationUnlocked);
   const setActiveModal = useGameStore((s) => s.setActiveModal);
   const setActiveVehicle = useGameStore((s) => s.setActiveVehicle);
   const toggleFavorite = useGameStore((s) => s.toggleFavoriteVehicle);
   const sellVehicle = useGameStore((s) => s.sellVehicle);
   const applyCustomization = useGameStore((s) => s.applyVehicleCustomization);
   const applyUpgrade = useGameStore((s) => s.applyVehicleUpgrade);
-  const unlockMobile = useGameStore((s) => s.unlockMobileCustomization);
 
-  const [tab, setTab] = useState<CustomizeTab>('performance');
+  const [requestedTab, setTab] = useState<CustomizeTab>('performance');
   const activeOwned = ownedVehicles.find((v) => v.id === activeVehicleId) ?? ownedVehicles[0];
   const activeSpec = getVehicleSpec(activeOwned.specId);
+  const wheels = activeSpec.modelKind === 'glb_pmndrs' ||
+    (activeSpec.modelKind.startsWith('proc_') && !['Aircraft','Boat','Bicycle'].includes(activeSpec.category));
+  const supported = (id: CustomizeTab) => {
+    if (id === 'wheels') return wheels;
+    if (id === 'stance') return wheels || activeSpec.modelKind === 'glb_ferrari';
+    if (id === 'aero') return activeSpec.bodykitSupported;
+    return true;
+  };
+  const tab = supported(requestedTab) ? requestedTab : 'performance';
   const effectiveStats = computeEffectiveStats(activeSpec, activeOwned.upgrades);
 
-  const canCustomizeHere = mobileUnlocked || telemetry.inGarageBay || initialMode === 'customize';
 
   // --- VEHICLE SPAWNER VIEW ---
   if (initialMode === 'garage') {
@@ -91,14 +96,6 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                   className="px-3 py-1.5 rounded-xl bg-rose-500/20 border border-rose-400/45 hover:bg-rose-500/35 text-rose-200 text-xs font-bold flex items-center gap-1.5 transition"
                 >
                   <ParkingSquareOff className="w-3.5 h-3.5" /> Убрать машину
-                </button>
-              )}
-              {!mobileUnlocked && (
-                <button
-                  onClick={() => unlockMobile()}
-                  className="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 hover:bg-amber-500/30 text-amber-200 text-xs font-bold flex items-center gap-1.5 transition"
-                >
-                  <Lock className="w-3.5 h-3.5" /> Мобильный тюнинг (€25 000)
                 </button>
               )}
               <button
@@ -247,7 +244,7 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
               ТЮНИНГ-АТЕЛЬЕ — {activeSpec.name}
             </h2>
             <p className="text-xs text-slate-400">
-              Вращайте машину для осмотра улучшений · {canCustomizeHere ? 'Гараж активен' : 'Предпросмотр'}
+              Вращайте машину для осмотра улучшений
             </p>
           </div>
         </div>
@@ -283,7 +280,7 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                 ['stance', 'Подвеска', Sliders],
                 ['extras', 'Свет и номер', Zap],
               ] as const
-            ).map(([id, label, Icon]) => (
+            ).filter(([id]) => supported(id)).map(([id, label, Icon]) => (
               <button
                 key={id}
                 onClick={() => setTab(id)}
@@ -432,6 +429,7 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                   </div>
                 </div>
 
+                {activeSpec.modelKind !== 'glb_kenney_car' && (
                 <div>
                   <div className="text-xs font-bold text-slate-300 mb-2">Винил и окраска</div>
                   <div className="grid grid-cols-2 gap-2">
@@ -451,6 +449,7 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                     ))}
                   </div>
                 </div>
+                )}
               </>
             )}
 
@@ -499,15 +498,9 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
             {tab === 'aero' && (
               <div className="space-y-2">
                 <div className="text-xs font-bold text-slate-300">Антикрылья и спойлеры</div>
-                {!activeSpec.bodykitSupported && (
-                  <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-400/30 text-xs text-amber-200">
-                    Для этого класса транспорта спойлеры недоступны.
-                  </div>
-                )}
                 {SPOILER_OPTIONS.map((sp) => (
                   <button
                     key={sp.id}
-                    disabled={!activeSpec.bodykitSupported}
                     onClick={() => commitCust({ spoiler: sp.id }, c.spoiler === sp.id ? 0 : sp.cost)}
                     className={`w-full p-2.5 rounded-xl border text-xs font-bold flex justify-between ${
                       c.spoiler === sp.id
@@ -539,6 +532,7 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                     className="w-full accent-cyan-400"
                   />
                 </div>
+                {wheels && <>
                 <div>
                   <div className="flex justify-between text-xs mb-1">
                     <span className="text-slate-300 font-bold">Развал колёс</span>
@@ -557,7 +551,7 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                 <div>
                   <div className="flex justify-between text-xs mb-1">
                     <span className="text-slate-300 font-bold">Вылет колёс</span>
-                    <span className="font-mono text-cyan-300">{(c.wheelOffset * 100).toFixed(0)} мм</span>
+                    <span className="font-mono text-cyan-300">{(c.wheelOffset * 1000).toFixed(0)} мм</span>
                   </div>
                   <input
                     type="range"
@@ -569,6 +563,7 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                     className="w-full accent-cyan-400"
                   />
                 </div>
+                </>}
                 <div>
                   <div className="flex justify-between text-xs mb-1">
                     <span className="text-slate-300 font-bold">Тонировка стёкол</span>
@@ -620,6 +615,7 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                   />
                 </div>
 
+                {activeSpec.category !== 'Bicycle' && <>
                 <div>
                   <div className="text-xs font-bold text-slate-300 mb-1.5">Цвет пламени нитро</div>
                   <div className="grid grid-cols-5 gap-1.5">
@@ -654,6 +650,7 @@ export const GarageModal: React.FC<Props> = ({ engineRef, initialMode }) => {
                     ))}
                   </div>
                 </div>
+                </>}
               </div>
             )}
           </div>

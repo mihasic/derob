@@ -1,3 +1,5 @@
+import { Masonry } from './Airfield';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Vec3Tuple } from '../data/types';
@@ -570,7 +572,7 @@ export class BrookhavenHouseManager {
       side.position.set(sx, 1.25, 0);
       g.add(side);
     }
-    const bookPalette = [0xdc2626, 0x2563eb, 0x16a34a, 0xd97706, 0x7c3aed, 0x0d9488];
+    const bookPalette = [0xdc2626, 0x54716c, 0x16a34a, 0xd97706, 0x7c3aed, 0x0d9488];
     for (let row = 0; row < 4; row++) {
       const sy = 0.2 + row * 0.72;
       const plank = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.56), shelfMat);
@@ -713,9 +715,9 @@ export class BrookhavenHouseManager {
     const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.6 });
 
     // Distinct painted wall materials (Floor 1 vibrant rooms + Floor 2 warm normal residential home!)
-    const indigoWallMat = new THREE.MeshStandardMaterial({ color: 0x6366f1, roughness: 0.65 });
-    const aquaWallMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.58 });
-    const coralWallMat = new THREE.MeshStandardMaterial({ color: 0xfb7185, roughness: 0.65 });
+    const indigoWallMat = new THREE.MeshStandardMaterial({ color: 0x747e97, roughness: 0.65 });
+    const aquaWallMat = new THREE.MeshStandardMaterial({ color: 0x93bdbe, roughness: 0.58 });
+    const coralWallMat = new THREE.MeshStandardMaterial({ color: 0xcba898, roughness: 0.65 });
     const f2HallWallMat = new THREE.MeshStandardMaterial({ color: 0xf5efe6, roughness: 0.72 });
     const baseboardMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
     const slabMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
@@ -787,15 +789,18 @@ export class BrookhavenHouseManager {
       this.houseGroup.add(fl);
     };
 
+    this.wallBodies.push(this.physics.addStaticBox(BROOKHAVEN_HOME_PLOT_POS.x, .12, BROOKHAVEN_HOME_PLOT_POS.z, 12, .12, 9));
+    this.wallBodies.push(this.physics.addStaticBox(BROOKHAVEN_HOME_PLOT_POS.x - 17, .12, BROOKHAVEN_HOME_PLOT_POS.z + 4.5, 5, .12, 4.5));
     addFloorTile(-6, 0.12, 4.5, 12, 9, 0xd6bfa3);     // Living Room oak
-    addFloorTile(6, 0.12, 4.5, 12, 9, 0xf1f5f9);      // Kitchen light stone
+    addFloorTile(6, 0.12, 4.5, 12, 9, 0xd6bfa3);      // Reading nook
     addFloorTile(6.5, 0.12, -4.5, 11, 9, 0xfecdd3);   // Bedroom 1 warm rose carpet
     addFloorTile(-1.75, 0.12, -4.5, 5.5, 9, 0xbae6fd);// Bathroom aqua ceramic
     addFloorTile(-8.25, 0.12, -4.5, 7.5, 9, 0x1e1b4b);// Gaming Room dark studio
 
     // --- OUTER SOLID WALLS (2 FULL STORIES!) ---
     this.addSolidBox(0, totalH / 2, -d / 2, w, totalH, 0.5, wallMat);        // Back
-    this.addSolidBox(-w / 2, totalH / 2, 0, 0.5, totalH, d, wallMat);        // Left
+    this.addSolidBox(-12, totalH / 2, -4.5, .5, totalH, 9, wallMat);
+    this.addSolidBox(-12, f2Y + f2H / 2, 4.5, .5, f2H, 9, wallMat);
     this.addSolidBox(w / 2, totalH / 2, 0, 0.5, totalH, d, wallMat);         // Right
 
     // Exterior cornice band between Floor 1 and Floor 2 (clean residential trim)
@@ -803,9 +808,14 @@ export class BrookhavenHouseManager {
       color: state.style === 'wooden_chalet' ? 0x5c3a21 : state.style === 'agency_bunker' ? 0x1e293b : 0xf1f5f9,
       roughness: 0.5,
     });
-    const trimBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.36, d + 0.55), corniceMat);
-    trimBand.position.set(0, f2Y - 0.1, 0);
-    this.houseGroup.add(trimBand);
+    // Perimeter only. A full-width solid cornice would close the stairwell.
+    for (const side of [-1,1]) {
+      const facade = new THREE.Mesh(new THREE.BoxGeometry(w+.6,.36,.38),corniceMat);
+      facade.position.set(0,f2Y-.1,side*d/2);
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(.38,.36,d),corniceMat);
+      edge.position.set(side*w/2,f2Y-.1,0);
+      this.houseGroup.add(facade,edge);
+    }
 
     // Wooden Chalet corner timber beams!
     if (state.style === 'wooden_chalet') {
@@ -884,16 +894,16 @@ export class BrookhavenHouseManager {
     this.houseGroup.add(homeSign);
 
     // --- INTERIOR WALL LININGS ON OUTER WALLS ---
-    // Floor 1: Living Room (warm teal), Kitchen (fresh mint), Gaming (indigo), Bathroom (aqua), Bedroom 1 (coral)
-    this.addAccentPanel(-6.9, f1H / 2, d / 2 - 0.24, 10.0, f1H - 0.2, 0.06, 0x14b8a6);
-    this.addAccentPanel(6.9, f1H / 2, d / 2 - 0.24, 10.0, f1H - 0.2, 0.06, 0x34d399);
-    this.addAccentPanel(-11.72, f1H / 2, 4.5, 0.08, f1H - 0.3, 8.8, 0x0d9488);
-    this.addAccentPanel(11.72, f1H / 2, 4.5, 0.08, f1H - 0.3, 8.8, 0x10b981);
-    this.addAccentPanel(-8.25, f1H / 2, -8.72, 7.2, f1H - 0.3, 0.08, 0x4f46e5);
-    this.addAccentPanel(-11.72, f1H / 2, -4.5, 0.08, f1H - 0.3, 8.6, 0x6366f1);
+    // Ground floor plaster and timber-lined openings.
+    this.addAccentPanel(-6.9, f1H / 2, d / 2 - 0.24, 10.0, f1H - 0.2, 0.06, 0xe3d6c3);
+    this.addAccentPanel(6.9, f1H / 2, d / 2 - 0.24, 10.0, f1H - 0.2, 0.06, 0xe3d6c3);
+    this.addFramedWindow(-6.9, 2.55, 8.68, 4.6, 2.1, Math.PI, true);
+    this.addAccentPanel(11.72, f1H / 2, 4.5, 0.08, f1H - 0.3, 8.8, 0xa2b4a0);
+    this.addAccentPanel(-8.25, f1H / 2, -8.72, 7.2, f1H - 0.3, 0.08, 0x47576b);
+    this.addAccentPanel(-11.72, f1H / 2, -4.5, 0.08, f1H - 0.3, 8.6, 0x747e97);
     this.addAccentPanel(-1.75, f1H / 2, -8.72, 5.2, f1H - 0.3, 0.08, 0x0ea5e9);
-    this.addAccentPanel(6.5, f1H / 2, -8.72, 10.6, f1H - 0.3, 0.08, 0xf43f5e);
-    this.addAccentPanel(11.72, f1H / 2, -4.5, 0.08, f1H - 0.3, 8.6, 0xfb7185);
+    this.addAccentPanel(6.5, f1H / 2, -8.72, 10.6, f1H - 0.3, 0.08, 0xb87e68);
+    this.addAccentPanel(11.72, f1H / 2, -4.5, 0.08, f1H - 0.3, 8.6, 0xcba898);
 
     // Floor 2: Calm, cozy normal house plaster walls (warm ivory hallway, soft sky-cream kids room, warm linen & sage master bedroom)
     this.addAccentPanel(-11.72, f2Y + f2H / 2, 4.5, 0.08, f2H - 0.1, 8.8, 0xf5efe6);
@@ -921,17 +931,17 @@ export class BrookhavenHouseManager {
     // Gaming Room front wall (z = 0, doorway x: -8.6..-6.2) — 100% CLEAR (TV moved to left wall!)
     this.addSolidBox(-10.3, f1H / 2, 0, 3.4, f1H, 0.38, indigoWallMat);
     this.addSolidBox(-5.35, f1H / 2, 0, 1.7, f1H, 0.38, indigoWallMat);
-    this.addInteractiveDoor('gaming', 'Дверь в игровую', false, -8.6, f1Y, 0, 2.4, 3.5, f1H, 0x4f46e5, -1.75);
+    this.addInteractiveDoor('gaming', 'Дверь в игровую', false, -8.6, f1Y, 0, 2.4, 3.5, f1H, 0x976d4f, -1.75, false, 0xe9dcc9, true);
 
     // Bathroom front wall (z = 0, doorway x: -2.8..-0.6)
     this.addSolidBox(-3.65, f1H / 2, 0, 1.7, f1H, 0.38, aquaWallMat);
     this.addSolidBox(0.2, f1H / 2, 0, 1.6, f1H, 0.38, aquaWallMat);
-    this.addInteractiveDoor('bathroom', 'Дверь в ванную', false, -2.8, f1Y, 0, 2.2, 3.5, f1H, 0x0ea5e9, -1.75);
+    this.addInteractiveDoor('bathroom', 'Дверь в ванную', false, -2.8, f1Y, 0, 2.2, 3.5, f1H, 0x976d4f, -1.75, false, 0xe9dcc9, true);
 
     // Bedroom 1 front wall (z = 0, doorway x: +3.2..+5.8)
     this.addSolidBox(2.1, f1H / 2, 0, 2.2, f1H, 0.38, coralWallMat);
     this.addSolidBox(8.9, f1H / 2, 0, 6.2, f1H, 0.38, coralWallMat);
-    this.addInteractiveDoor('bedroom', 'Дверь в спальню', false, 3.2, f1Y, 0, 2.6, 3.5, f1H, 0xe11d48, -1.75);
+    this.addInteractiveDoor('bedroom', 'Дверь в спальню', false, 3.2, f1Y, 0, 2.6, 3.5, f1H, 0x976d4f, -1.75, false, 0xe9dcc9, true);
 
     // Floor 1 crisp room plaques above each doorway
     const f1Signs: [string, number, string][] = [
@@ -948,86 +958,64 @@ export class BrookhavenHouseManager {
       this.houseGroup.add(plaque);
     }
 
-    // --- FLOOR 2 SOLID WALKABLE SLAB (with spacious landing at top of stairs z: 0..1.9!) ---
-    // Main slab covering x: -12..+9.0 (width 21), z: -9..+9 (depth 18)
-    this.addSolidBox(-1.5, f2Y - 0.18, 0, 21.0, 0.36, 18.0, slabMat);
-    // Back-right slab + spacious top stair landing covering x: +9.0..+12.0 (width 3), z: -9..+1.9 (depth 10.9)
-    this.addSolidBox(10.5, f2Y - 0.18, -3.55, 3.0, 0.36, 10.9, slabMat);
+    // L-shaped stairwell. The upper flight opens onto the lounge, clear of the suite door.
+    const slab = (x: number, z: number, width: number, depth: number) => {
+      this.addSolidBox(x, f2Y - 0.18, z, width, 0.36, depth, slabMat);
+      addFloorTile(x, f2Y + 0.02, z, width, depth, 0xd4b28c);
+    };
+    slab(0, -4, 24, 10);
+    slab(-3.25, 5, 17.5, 8);
+    slab(7.25, 6.25, 3.5, 5.5);
+    slab(10.5, 8, 3, 2);
+    this.addSolidBox(10.375, 2.25, 2.25, 2.75, 0.3, 2.5, woodMat);
 
-    // Floor 2 warm natural oak hardwood flooring throughout (like a real cozy home!)
-    addFloorTile(-1.5, f2Y + 0.02, 4.5, 20.6, 8.8, 0xd4b28c); // Upper Hall natural oak
-    addFloorTile(10.4, f2Y + 0.02, 0.95, 2.8, 1.9, 0xd4b28c); // Top stair landing oak
-    addFloorTile(-6.0, f2Y + 0.02, -4.5, 11.6, 8.6, 0xcba67e); // Kids / Guest Room warm oak
-    addFloorTile(6.0, f2Y + 0.02, -4.5, 11.6, 8.6, 0xc9a47b);  // Master Bedroom warm oak
-
-    // --- GRAND WALKABLE STAIRCASE FROM FLOOR 1 TO FLOOR 2 (x: +9.2..+11.7, z: +7.9 -> +1.9) ---
-    const stairStartZ = 7.9;
-    const stairEndZ = 1.9;
-    const stairRise = f2Y - 0.22; // 4.78m
-    const stairRun = stairStartZ - stairEndZ; // 6.0m
-    const stairLen = Math.hypot(stairRise, stairRun);
-    const stairSlope = Math.atan2(stairRise, stairRun); // ~0.67 rad (38.5 deg, well under 50 deg climb max!)
-
-    // Smooth solid ramp collider underneath visible wooden steps for silk-smooth walking up & down!
-    const rampCenterY = 0.22 + stairRise / 2 - 0.18;
-    const rampCenterZ = (stairStartZ + stairEndZ) / 2;
-    this.wallBodies.push(
-      this.physics.addStaticBox(
-        BROOKHAVEN_HOME_PLOT_POS.x + 10.45,
-        rampCenterY,
-        BROOKHAVEN_HOME_PLOT_POS.z + rampCenterZ,
-        1.25,
-        0.18,
-        stairLen / 2,
-        0,
-        stairSlope,
-        1.0,
-      ),
-    );
-
-    // Visual wooden stair treads + crisp white risers
-    const stepCount = 16;
-    for (let i = 0; i < stepCount; i++) {
-      const frac = (i + 0.5) / stepCount;
-      const sy = 0.22 + frac * stairRise;
-      const sz = stairStartZ - frac * stairRun;
-      const tread = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 0.44), woodMat);
-      tread.position.set(10.45, sy, sz);
-      tread.castShadow = true;
-      tread.receiveShadow = true;
-      this.houseGroup.add(tread);
-    }
-
-    // Wooden staircase handrail + posts
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, stairLen), woodMat);
-    rail.position.set(9.18, 0.22 + stairRise / 2 + 0.95, rampCenterZ);
-    rail.rotation.x = stairSlope;
-    this.houseGroup.add(rail);
-
-    // Floor 2 wooden stairwell balustrade (z: 2.05..8.85, leaving a wide 1.85m open walkway at the top of the stairs!)
-    this.addSolidBox(9.05, f2Y + 0.6, 5.45, 0.16, 1.2, 6.8, new THREE.MeshStandardMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.01 }));
-    const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 6.9), woodMat);
-    topRail.position.set(9.05, f2Y + 1.15, 5.45);
-    const botRail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 6.9), baseboardMat);
-    botRail.position.set(9.05, f2Y + 0.12, 5.45);
-    this.houseGroup.add(topRail, botRail);
-    for (let bz = 2.1; bz <= 8.85; bz += 0.48) {
-      const isPost = bz <= 2.15 || bz >= 8.7;
-      const baluster = new THREE.Mesh(
-        new THREE.BoxGeometry(isPost ? 0.16 : 0.06, isPost ? 1.22 : 1.04, isPost ? 0.16 : 0.06),
-        isPost ? woodMat : baseboardMat,
+    const flight = (x: number, z: number, y: number, run: number, rise: number, yaw: number, count: number) => {
+      const group = new THREE.Group();
+      group.position.set(x, y, z);
+      group.rotation.y = yaw;
+      this.houseGroup.add(group);
+      const slope = Math.atan2(rise, run);
+      const length = Math.hypot(run, rise);
+      this.wallBodies.push(
+        this.physics.addStaticBox(
+          BROOKHAVEN_HOME_PLOT_POS.x + x - (Math.sin(yaw) * run) / 2,
+          y + rise / 2 - 0.12 / Math.cos(slope),
+          BROOKHAVEN_HOME_PLOT_POS.z + z - (Math.cos(yaw) * run) / 2,
+          1.24,
+          0.12,
+          length / 2 + 0.06,
+          yaw,
+          slope,
+        ),
       );
-      baluster.position.set(9.05, f2Y + (isPost ? 0.62 : 0.64), bz);
-      this.houseGroup.add(baluster);
-    }
-
-    // Staircase sign on Floor 1
-    const stairSign = new THREE.Mesh(
-      new THREE.BoxGeometry(2.3, 0.55, 0.12),
-      new THREE.MeshStandardMaterial({ map: this.makeRoomSign('2 ЭТАЖ ↑', '#fbbf24') }),
-    );
-    stairSign.position.set(10.45, 3.8, 8.2);
-    this.houseGroup.add(stairSign);
+      const tread = new THREE.BoxGeometry(2.48, 0.06, run / count + 0.04);
+      const riser = new THREE.BoxGeometry(2.44, rise / count, 0.04);
+      const spindle = new THREE.BoxGeometry(0.055, 0.95, 0.055);
+      for (let i = 0; i < count; i++) {
+        const height = (rise * (i + 1)) / count;
+        const top = new THREE.Mesh(tread, woodMat);
+        top.position.set(0, height - 0.03, (-run * (i + 0.5)) / count);
+        const face = new THREE.Mesh(riser, baseboardMat);
+        face.position.set(0, height - rise / count / 2, (-run * i) / count);
+        const post = new THREE.Mesh(spindle, baseboardMat);
+        post.position.set(-1.19, height + 0.44, top.position.z);
+        group.add(top, face, post);
+      }
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, length), woodMat);
+      rail.position.set(-1.19, rise / 2 + 1, -run / 2);
+      rail.rotation.x = slope;
+      group.add(rail);
+    };
+    flight(10.25, 7, 0.14, 3.5, 2.26, 0, 13);
+    flight(9, 2.25, 2.4, 3.5, 2.6, Math.PI / 2, 15);
+    const guard = (x: number, z: number, width: number, depth: number) => {
+      this.addSolidBox(x, f2Y + 0.55, z, width, 1.1, depth, glassMat);
+      this.addSolidBox(x, f2Y + 1.12, z, width, 0.09, depth, woodMat);
+    };
+    guard(8.7, 1, 6.4, 0.12);
+    guard(7.25, 3.55, 3.5, 0.12);
+    guard(9, 5.25, 0.12, 3.5);
+    guard(10.4, 7, 2.8, 0.12);
 
     // --- FLOOR 2 OUTDOOR BALCONY (x: -9..+9, z: +9..+12.8) ---
     this.addSolidBox(0, f2Y - 0.18, d / 2 + 1.9, 18.0, 0.36, 3.8, slabMat);
@@ -1203,8 +1191,9 @@ export class BrookhavenHouseManager {
 
     // --- WARM CEILING LIGHTS ON BOTH FLOORS ---
     const lightPositions: [number, number, number][] = [
+      [-17, f1H - 0.5, 3.3],
       [-6, f1H - 0.5, 4.5],    // F1 Living
-      [5.5, f1H - 0.5, 4.5],   // F1 Kitchen
+      [5.5, f1H - 0.5, 4.5],   // F1 Reading nook
       [6.5, f1H - 0.5, -4.5],  // F1 Bedroom
       [-8.2, f1H - 0.5, -4.5], // F1 Gaming
       [-1.7, f1H - 0.5, -4.5], // F1 Bathroom
@@ -1231,7 +1220,7 @@ export class BrookhavenHouseManager {
     tub.position.set(-2.9, 0.55, -6.4);
     const tubWater = new THREE.Mesh(
       new THREE.PlaneGeometry(1.8, 3.5),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.1, transparent: true, opacity: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: 0x93bdbe, roughness: 0.1, transparent: true, opacity: 0.7 }),
     );
     tubWater.rotation.x = -Math.PI / 2;
     tubWater.position.set(-2.9, 0.99, -6.4);
@@ -1265,68 +1254,120 @@ export class BrookhavenHouseManager {
     // --- FLOOR 1 PLACEABLE FURNITURE (TV MOVED TO LEFT WALL — ZERO DOORWAYS BLOCKED!) ---
     const f = new Set(state.furniture);
 
-    // 1. LIVING ROOM: L-Sofa facing LEFT toward the wall-mounted TV + Fireplace on front-left!
+    // Sectional facing the slatted TV divider.
     if (f.has('sofa')) {
-      const sofaMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.78 });
-      const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 4.6), sofaMat);
+      const sofaMat = new THREE.MeshStandardMaterial({ color: 0x54716c, roughness: 0.78 });
+      const sofaBase = new THREE.Mesh(new RoundedBoxGeometry(1.6, 0.8, 4.6, 2, .15), sofaMat);
       sofaBase.position.set(-5.6, 0.6, 4.6);
-      const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.3, 4.6), sofaMat);
+      const sofaBack = new THREE.Mesh(new RoundedBoxGeometry(0.45, 1.3, 4.6, 2, .15), sofaMat);
       sofaBack.position.set(-5.0, 1.05, 4.6);
-      const sofaSide = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.8, 1.5), sofaMat);
+      const sofaSide = new THREE.Mesh(new RoundedBoxGeometry(2.8, 0.8, 1.5, 2, .15), sofaMat);
       sofaSide.position.set(-7.1, 0.6, 6.4);
       const rug = new THREE.Mesh(
         new THREE.PlaneGeometry(5.6, 5.2),
-        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.92 }),
+        new THREE.MeshStandardMaterial({ color: 0xb29a80, roughness: 0.92 }),
       );
       rug.rotation.x = -Math.PI / 2;
       rug.position.set(-8.2, 0.26, 4.6);
       const coffeeTable = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.55, 2.5), woodMat);
       coffeeTable.position.set(-8.2, 0.45, 4.6);
+      for (const z of [3.15, 4.55, 5.95]) {
+        const cushion = new THREE.Mesh(new RoundedBoxGeometry(.45, .8, 1.12, 2, .18),
+          new THREE.MeshStandardMaterial({ color: z === 4.55 ? 0xb6714e : 0xe7d9c4 }));
+        cushion.position.set(-5.36, 1.36, z);
+        cushion.rotation.z = -.16;
+        this.houseGroup.add(cushion);
+      }
       this.houseGroup.add(sofaBase, sofaBack, sofaSide, rug, coffeeTable);
     }
 
-    // 2. LIVING ROOM: 4K TV mounted cleanly on the LEFT outer wall (x = -11.35, facing +X!)
+    // Media console on the living-room side of the divider.
     if (f.has('tv')) {
       const stand = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.82, 4.2), new THREE.MeshStandardMaterial({ color: 0x18181b }));
-      stand.position.set(-11.15, 0.58, 4.6);
+      stand.position.set(-11.15, 0.65, 4.6);
       const screen = new THREE.Mesh(
         new THREE.BoxGeometry(0.16, 2.1, 3.8),
-        new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.78 }),
+        new THREE.MeshStandardMaterial({ color: 0x192535, emissive: 0x142232, emissiveIntensity: 0.3 }),
       );
       screen.position.set(-11.5, 2.25, 4.6);
       this.houseGroup.add(stand, screen);
     }
 
-    // 3. KITCHEN & DINING (front-right, leaving x: 9.2..11.8 wide open for the staircase!)
+    // A single-storey kitchen wing. Leave both sides of the TV divider open.
+    const oak = 0xb18156, sage = 0x637b70, linen = 0xf2eee3, iron = 0x273238;
+    const fittings = new Masonry();
+    const box = fittings.box.bind(fittings);
+    const solid = (x: number, z: number, width: number, height: number, depth: number) => {
+      this.wallBodies.push(this.physics.addStaticBox(
+        BROOKHAVEN_HOME_PLOT_POS.x + x, .24 + height / 2, BROOKHAVEN_HOME_PLOT_POS.z + z,
+        width / 2, height / 2, depth / 2,
+      ));
+    };
+    addFloorTile(-17, .12, 4.5, 10, 9, 0xd6bfa3);
+    this.addSolidBox(-17, 2.4, 0, 10, 4.8, .45, wallMat);
+    this.addSolidBox(-17, 2.4, 9, 10, 4.8, .45, wallMat);
+    this.addSolidBox(-22, 2.4, 4.5, .45, 4.8, 9, wallMat);
+    this.addSolidBox(-17.15, 4.97, 4.5, 10.7, .34, 9.9, slabMat);
+    box(-17.2, 5.19, 4.5, 10.8, .13, 10, iron);
+    this.addFramedWindow(-17, 2.55, 9.24, 5.2, 2.1);
+    this.addFramedWindow(-17, 2.55, 8.74, 5.2, 2.1, Math.PI, true, 0xd6c7b2);
+    this.addFramedWindow(-22.25, 2.55, 5.5, 4, 2, -Math.PI / 2);
+    this.addFramedWindow(-21.73, 2.55, 5.5, 4, 2, Math.PI / 2, true);
+    for (let i=0; i<17; i++) box(-12, 2.51, 2.72+i*.23, .19, 4.56, .15, oak);
+    solid(-12, 4.56, .2, 4.56, 3.84);
     if (f.has('dining')) {
-      const counterMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.45 });
-      const counter = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.15, 1.4), counterMat);
-      counter.position.set(5.4, 0.7, 7.9);
-      const counterTop = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.12, 1.5), porcelainMat);
-      counterTop.position.set(5.4, 1.32, 7.9);
-      const fridge = new THREE.Mesh(new THREE.BoxGeometry(1.3, 3.1, 1.4), chromeMat);
-      fridge.position.set(8.2, 1.7, 7.9);
-      const table = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 2.1), woodMat);
-      table.position.set(5.2, 1.15, 4.2);
-      const tableLeg = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.0, 1.2), darkWoodMat);
-      tableLeg.position.set(5.2, 0.65, 4.2);
-      this.houseGroup.add(counter, counterTop, fridge, table, tableLeg);
-
-      const chairColors = [0xf59e0b, 0x06b6d4, 0xf43f5e, 0x10b981];
-      [
-        [4.2, 2.7],
-        [6.2, 2.7],
-        [4.2, 5.7],
-        [6.2, 5.7],
-      ].forEach(([cx, cz], idx) => {
-        const seat = new THREE.Mesh(
-          new THREE.BoxGeometry(0.85, 0.68, 0.85),
-          new THREE.MeshStandardMaterial({ color: chairColors[idx], roughness: 0.6 }),
-        );
-        seat.position.set(cx, 0.52, cz);
-        this.houseGroup.add(seat);
-      });
+      // Cabinet run, stone worktop, inset oven and brass pulls.
+      box(-18.5, .79, .93, 6.2, 1.1, 1.34, sage);
+      box(-18.5, 1.39, .93, 6.32, .1, 1.46, linen);
+      solid(-18.5, .93, 6.32, 1.2, 1.46);
+      for (let i=0; i<6; i++) {
+        const x = -21.08 + i*1.03;
+        box(x, .85, 1.62, .99, .94, .06, i===1 ? iron : sage);
+        box(x, 1.18, 1.69, .52, .035, .08, 0xd7b67e);
+        box(x, 2.97, .61, .99, 1.33, .77, 0xe7ddc9);
+        box(x, 2.52, 1.03, .44, .04, .08, iron);
+      }
+      box(-20.05, 1.46, .95, 1.12, .04, .86, iron);
+      box(-20.05, .8, 1.66, .78, .5, .04, 0x47535b);
+      box(-17.5, 1.46, .98, 1.35, .045, .79, 0x899da1);
+      box(-17.5, 1.7, .51, .08, .55, .08, iron);
+      box(-17.5, 1.95, .72, .08, .08, .47, iron);
+      box(-14.55, 1.68, 1, 1.48, 2.88, 1.5, 0xb8c1c2);
+      solid(-14.55, 1, 1.48, 2.88, 1.5);
+      box(-14.55, 1.17, 1.76, 1.48, .04, .04, iron);
+      box(-15.12, 2, 1.8, .06, 1.04, .09, iron);
+      // Six chairs and a pendant above the dining table.
+      box(-17.5, 1.15, 5.55, 4.1, .14, 1.72, oak);
+      solid(-17.5, 5.55, 4.1, .98, 1.72);
+      for (const side of [-1,1]) {
+        box(-17.5+side*1.58, .66, 5.55, .16, .86, 1.35, iron);
+        for (const x of [-18.8,-17.5,-16.2]) {
+          const z = 5.55 + side*1.23;
+          box(x,.74,z,.83,.16,.79,sage);
+          box(x,1.1,z+side*.36,.83,.82,.1,sage);
+          for (const a of [-.32,.32]) for(const b of [-.3,.3]) box(x+a,.46,z+b,.075,.45,.075,oak);
+        }
+        box(-17.5+side,3.98,5.55,.035,1.64,.035,iron);
+      }
+      box(-17.5,3.16,5.55,3,.18,.4,iron);
+      box(-17.5,3.05,5.55,2.9,.05,.35,0xffe6ad);
+      this.addPottedPlant(-20.96,.24,7.96,1.05);
     }
+    // Reading nook beside the entrance. The full front aisle leads to the first tread.
+    this.addBookcase(7.1, .24, .69);
+    this.addPottedPlant(8.35,.24,1.1,.78);
+    box(5.5,.265,4.35,5,.04,3.9,0xc0ad92);
+    for (const side of [-1,1]) {
+      const x = 5.5 + side*1.58;
+      box(x,.59,4.3,1.35,.68,1.65,sage);
+      box(x+side*.58,1.07,4.3,.28,1.15,1.65,sage);
+      for(const z of [3.57,5.03]) box(x,1,z,1.35,.35,.2,sage);
+      solid(x,4.3,1.35,.92,1.65);
+    }
+    box(5.5,.55,4.3,.55,.6,.55,iron);
+    box(5.5,.9,4.3,1.1,.12,1.1,oak);
+    box(5.5,.99,4.3,.48,.06,.65,linen);
+    fittings.build(this.houseGroup);
 
     // 4. FLOOR 1 BEDROOM
     if (f.has('bed')) {
@@ -1334,7 +1375,7 @@ export class BrookhavenHouseManager {
       bedFrame.position.set(5.6, 0.45, -5.8);
       const mattress = new THREE.Mesh(
         new THREE.BoxGeometry(3.5, 0.45, 4.1),
-        new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.78 }),
+        new THREE.MeshStandardMaterial({ color: 0xb87e68, roughness: 0.78 }),
       );
       mattress.position.set(5.6, 0.88, -5.8);
       const headboard = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.8, 0.3), darkWoodMat);
@@ -1390,7 +1431,7 @@ export class BrookhavenHouseManager {
       cab.position.set(-10.8, 1.5, -3.5);
       const scr = new THREE.Mesh(
         new THREE.BoxGeometry(0.12, 0.9, 0.95),
-        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.9 }),
+        new THREE.MeshStandardMaterial({ color: 0x93bdbe, emissive: 0x0ea5e9, emissiveIntensity: 0.9 }),
       );
       scr.position.set(-10.08, 1.85, -3.5);
       this.houseGroup.add(cab, scr);

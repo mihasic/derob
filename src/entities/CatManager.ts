@@ -4,6 +4,8 @@ import type { Vec3Tuple } from '../data/types';
 export interface StreetCat {
   id: string;
   name: string;
+  floorY: number;
+  indoor: boolean;
   group: THREE.Group;
   headGroup: THREE.Group;
   tailPivot: THREE.Group;
@@ -22,6 +24,8 @@ export interface StreetCat {
 
 interface CatDef {
   name: string;
+  floorY?: number;
+  indoor?: boolean;
   coat: number;
   belly: number;
   eye: number;
@@ -30,7 +34,7 @@ interface CatDef {
 }
 
 /**
- * Spawns 16 lively articulated 3D street cats walking along sidewalks, plaza, canals,
+ * Spawns articulated house and street cats walking along sidewalks, plaza, canals,
  * café terrace, park & right outside the player's home!
  * Players can pet any cat with [E] to hear a cute meow, spark pink hearts, and have
  * the cat happily follow them around town (and even inside their 2-floor home!).
@@ -45,6 +49,29 @@ export class CatManager {
     this.spawnCats();
   }
 
+  private readonly ovalGeometry = new THREE.SphereGeometry(1, 14, 10);
+  // Shape one continuous surface, shared by every coat and walking pose.
+  private readonly torsoGeometry = (() => {
+    const geometry = new THREE.SphereGeometry(1, 24, 20).rotateX(Math.PI / 2);
+    const points = geometry.attributes.position;
+    for (let i = 0; i < points.count; i++) {
+      const z = points.getZ(i);
+      const hips = Math.exp(-(((z + .59) / .37) ** 2));
+      const shoulders = Math.exp(-(((z - .55) / .42) ** 2));
+      const width = .098 + .055 * hips + .046 * shoulders;
+      const height = .115 + .046 * hips + .057 * shoulders;
+      const spine = .365 + .048 * Math.max(0, z) ** 2;
+      points.setXYZ(i, points.getX(i) * width, spine + points.getY(i) * height, z * .345);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  })();
+
+  private readonly tailGeometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, .1, -.15),
+    new THREE.Vector3(.025, .32, -.21), new THREE.Vector3(.085, .44, -.18),
+  ]), 16, .025, 8, false);
+
   private buildCatMesh(coatHex: number, bellyHex: number, eyeHex: number) {
     const g = new THREE.Group();
     const coatMat = new THREE.MeshStandardMaterial({ color: coatHex, roughness: 0.78 });
@@ -53,43 +80,49 @@ export class CatManager {
     const eyeMat = new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.35 });
     const pupilMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.2 });
 
+    const oval = (w: number, h: number, d: number, mat: THREE.Material) => {
+      const mesh = new THREE.Mesh(this.ovalGeometry, mat);
+      mesh.scale.set(w / 2, h / 2, d / 2);
+      return mesh;
+    };
+
     // Torso + furry chest
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, 0.56), coatMat);
-    body.position.set(0, 0.32, 0);
+    const body = new THREE.Mesh(this.torsoGeometry, coatMat);
     body.castShadow = true;
     g.add(body);
 
-    const chest = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.2, 0.22), bellyMat);
-    chest.position.set(0, 0.28, 0.18);
+    const chest = oval(.193, .246, .235, bellyMat);
+    chest.position.set(0, .35, .235);
     g.add(chest);
 
     // Head group with pointed ears, inner pink ears, bright eyes & nose
     const headGroup = new THREE.Group();
-    headGroup.position.set(0, 0.48, 0.31);
+    headGroup.position.set(0, .515, .325);
 
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.24, 0.25), coatMat);
+    headGroup.scale.set(.79, .84, .87);
+    const head = oval(.36, .31, .315, coatMat);
     head.castShadow = true;
     headGroup.add(head);
 
-    const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.08), bellyMat);
+    const muzzle = oval(.2, .125, .115, bellyMat);
     muzzle.position.set(0, -0.04, 0.13);
     headGroup.add(muzzle);
 
-    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.04), pinkMat);
-    nose.position.set(0, -0.01, 0.165);
+    const nose = oval(.056, .038, .034, pinkMat);
+    nose.position.set(0, -0.016, 0.19);
     headGroup.add(nose);
 
     for (const sx of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.13, 4), coatMat);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.16, 8), coatMat);
       ear.position.set(sx * 0.09, 0.17, 0.01);
-      ear.rotation.y = Math.PI / 4;
-      const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.08, 4), pinkMat);
-      innerEar.position.set(sx * 0.09, 0.16, 0.035);
-      innerEar.rotation.y = Math.PI / 4;
-      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.05, 0.03), eyeMat);
-      eye.position.set(sx * 0.07, 0.03, 0.125);
-      const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.042, 0.035), pupilMat);
-      pupil.position.set(sx * 0.07, 0.03, 0.128);
+      ear.rotation.z = -sx * .23;
+      const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.107, 6), pinkMat);
+      innerEar.position.set(sx * 0.09, 0.166, 0.052);
+      innerEar.rotation.z = ear.rotation.z;
+      const eye = oval(.068, .075, .04, eyeMat);
+      eye.position.set(sx * 0.079, 0.024, 0.14);
+      const pupil = oval(.024, .061, .025, pupilMat);
+      pupil.position.set(sx * 0.079, 0.024, 0.158);
       headGroup.add(ear, innerEar, eye, pupil);
     }
     g.add(headGroup);
@@ -97,29 +130,28 @@ export class CatManager {
     // Cute curved swaying tail
     const tailPivot = new THREE.Group();
     tailPivot.position.set(0, 0.38, -0.26);
-    const tailBase = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.34, 6), coatMat);
-    tailBase.position.set(0, 0.14, -0.1);
-    tailBase.rotation.x = -0.6;
-    const tailTip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.032, 0.24, 6), bellyMat);
-    tailTip.position.set(0, 0.32, -0.17);
-    tailTip.rotation.x = -0.18;
+    const tailBase = new THREE.Mesh(this.tailGeometry, coatMat);
+    const tailTip = oval(.053, .056, .053, bellyMat);
+    tailTip.position.set(.085, .44, -.18);
     tailPivot.add(tailBase, tailTip);
     g.add(tailPivot);
 
     // 4 animated walking paws
     const legs: THREE.Mesh[] = [];
     const legOffsets: [number, number][] = [
-      [-0.09, 0.19],
-      [0.09, 0.19],
-      [-0.09, -0.19],
-      [0.09, -0.19],
+      [-0.068, 0.196],
+      [0.068, 0.196],
+      [-0.072, -0.195],
+      [0.072, -0.195],
     ];
     for (const [lx, lz] of legOffsets) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.24, 0.085), coatMat);
-      leg.position.set(lx, 0.12, lz);
+      const leg = oval(.078, .36, lz < 0 ? .108 : .084, coatMat);
+      leg.position.set(lx, .185, lz);
       leg.castShadow = true;
-      const paw = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.1), bellyMat);
-      paw.position.set(0, -0.1, 0.02);
+      const paw = oval(.084, .068, .119, bellyMat);
+      paw.position.set(0, -.151, .023);
+      paw.scale.divide(leg.scale);
+      paw.position.divide(leg.scale);
       leg.add(paw);
       g.add(leg);
       legs.push(leg);
@@ -156,21 +188,38 @@ export class CatManager {
       // School & Park
       { name: 'Зефир', coat: 0xe2e8f0, belly: 0xffffff, eye: 0x38bdf8, speed: 1.9, waypoints: [[124, 172], [156, 172], [156, 196], [124, 196]] },
       { name: 'Плюша', coat: 0x475569, belly: 0xf1f5f9, eye: 0x4ade80, speed: 1.7, waypoints: [[-18, -88], [-18, -128], [18, -128], [18, -88]] },
+      // Ground floor, between the sofa and the dining area. Tiles top out at 0.24 m.
+      { name: 'Ласик', indoor: true, floorY: 0.26, coat: 0xe65a14, belly: 0xfffdfa, eye: 0x86cc61, speed: 0.85,
+        waypoints: [[40.4, 113.8], [39, 114.8], [39, 111.3], [40.7, 112]] },
+      { name: 'Лучик', indoor: true, floorY: 0.26, coat: 0x101014, belly: 0xffffff, eye: 0xffc33c, speed: 0.95,
+        waypoints: [[43.5, 113.8], [43.3, 110.6], [44.3, 111.5], [44.2, 114.4]] },
+      // Lindedam quays and eastern garden courts.
+      { name: 'Ириска', coat: 0xf36a1c, belly: 0xffedd5, eye: 0x8bc34a, speed: 1.5, floorY: 0.19,
+        waypoints: [[1215, -108], [1260, -108], [1260, -106], [1215, -106]] },
+      { name: 'Уголёк', coat: 0x121216, belly: 0xffffff, eye: 0xffcc44, speed: 1.7, floorY: 0.19,
+        waypoints: [[1300, -132], [1355, -132], [1355, -134], [1300, -134]] },
+      { name: 'Огонёк', coat: 0xe95619, belly: 0xfff4e3, eye: 0x95cf57, speed: 1.8, floorY: 0.08,
+        waypoints: [[910, -83], [950, -83], [910, -83], [870, -83]] },
+      { name: 'Ночка', coat: 0x111114, belly: 0x262629, eye: 0xb5dc51, speed: 1.6, floorY: 0.08,
+        waypoints: [[1090, -157], [1130, -157], [1090, -157], [1050, -157]] },
     ];
 
     defs.forEach((d, idx) => {
       const m = this.buildCatMesh(d.coat, d.belly, d.eye);
       const [sx, sz] = d.waypoints[0];
-      m.g.position.set(sx, 0.04, sz);
+      const floorY = d.floorY ?? 0.04;
+      m.g.position.set(sx, floorY, sz);
       this.root.add(m.g);
       this.cats.push({
         id: `cat-${idx}`,
         name: d.name,
+        floorY,
+        indoor: !!d.indoor,
         group: m.g,
         headGroup: m.headGroup,
         tailPivot: m.tailPivot,
         legs: m.legs,
-        pos: new THREE.Vector3(sx, 0.04, sz),
+        pos: m.g.position.clone(),
         heading: 0,
         waypoints: d.waypoints,
         wpIndex: 1 % d.waypoints.length,
@@ -225,6 +274,26 @@ export class CatManager {
   }
 
   /**
+   * Restores previously bonded companion cats from a saved profile and places them beside the player.
+   */
+  restoreFollowingCats(catIds: string[], playerPos: Vec3Tuple, playerHeading: number): StreetCat[] {
+    const idSet = new Set(catIds);
+    const restored: StreetCat[] = [];
+    for (const cat of this.cats) {
+      if (idSet.has(cat.id)) {
+        cat.followingPlayer = true;
+        cat.pauseTimer = 0;
+        cat.hopTimer = 0;
+        restored.push(cat);
+      }
+    }
+    if (restored.length > 0) {
+      this.teleportFollowingCatNear(playerPos, playerHeading);
+    }
+    return restored;
+  }
+
+  /**
    * Tells a specific cat to stop following the player (and safely hops it off the car if riding).
    */
   unfollowCat(catId: string, dropPos?: Vec3Tuple): StreetCat | null {
@@ -241,6 +310,12 @@ export class CatManager {
         dropPos ? dropPos.z : worldPos.z,
       );
       cat.group.position.copy(cat.pos);
+    }
+    if (cat.indoor) {
+      const [x, z] = cat.waypoints[0];
+      cat.pos.set(x, cat.floorY, z);
+      cat.group.position.copy(cat.pos);
+      cat.wpIndex = 1;
     }
     cat.followingPlayer = false;
     cat.pauseTimer = 1.6;
@@ -356,6 +431,9 @@ export class CatManager {
     const fwdZ = Math.cos(playerHeading);
 
     for (const c of this.cats) {
+      // Avoid drawing and animating distant cats, especially during flight.
+      c.group.visible = c.followingPlayer || c.pos.distanceToSquared(playerPos) < 160 * 160;
+      if (!c.group.visible) continue;
       // Companion cats riding along together with the player on the car!
       if (c.followingPlayer && c.ridingInVehicle) {
         const rIdx = ridingCats.indexOf(c);
@@ -383,7 +461,7 @@ export class CatManager {
       let moving = false;
       let targetX = c.pos.x;
       let targetZ = c.pos.z;
-      let targetY = 0.04;
+      let targetY = c.floorY;
 
       if (c.followingPlayer) {
         const fIdx = walkingFollowers.indexOf(c);

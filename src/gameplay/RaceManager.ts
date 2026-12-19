@@ -14,6 +14,7 @@ interface AIRacerInstance {
   entity: VehicleEntity;
   pos: THREE.Vector3;
   heading: number;
+  verticalSpeed: number;
   speedMs: number;
   baseMaxSpeedMs: number;
   lap: number;
@@ -49,6 +50,7 @@ export class RaceManager {
     private scene: THREE.Scene,
     private assets: AssetManager,
     private sound: SoundEngine,
+    private roadHeight: (x:number,z:number)=>number,
   ) {
     this.raceGroup.name = 'ActiveRaceObjects';
     this.scene.add(this.raceGroup);
@@ -129,6 +131,7 @@ export class RaceManager {
         .addScaledVector(right, laneOffset)
         .addScaledVector(fwd, -row * 7.5);
 
+      startVec.y = this.roadHeight(startVec.x,startVec.z);
       entity.root.position.copy(startVec);
       entity.root.rotation.y = race.startHeading;
       this.raceGroup.add(entity.root);
@@ -143,6 +146,7 @@ export class RaceManager {
         entity,
         pos: startVec,
         heading: race.startHeading,
+        verticalSpeed: 0,
         speedMs: 0,
         baseMaxSpeedMs: targetMph * 0.44704,
         lap: 1,
@@ -195,7 +199,7 @@ export class RaceManager {
     const cp = this.activeRace.checkpoints[this.playerCpIndex];
     if (!cp) return;
     this.nextBeaconMesh.position.set(cp.x, cp.y + 24, cp.z);
-    this.nextRingMesh.position.set(cp.x, cp.y + 0.16, cp.z);
+    this.nextRingMesh.position.set(cp.x, Math.max(cp.y,this.roadHeight(cp.x,cp.z)) + .2, cp.z);
     const isFinal = this.playerLap === this.activeRace.laps && this.playerCpIndex === this.activeRace.checkpoints.length - 1;
     (this.nextBeaconMesh.material as THREE.MeshBasicMaterial).color.setHex(isFinal ? 0xfacc15 : 0x00d2ff);
     (this.nextRingMesh.material as THREE.MeshBasicMaterial).color.setHex(isFinal ? 0xfacc15 : 0x38bdf8);
@@ -238,7 +242,7 @@ export class RaceManager {
       const nextIdx = this.playerCpIndex + 1;
       // Record safe recovery point
       const lookTarget = race.checkpoints[nextIdx % race.checkpoints.length];
-      this.lastClearedPos = { x: targetCp.x, y: targetCp.y + 0.5, z: targetCp.z };
+      this.lastClearedPos = { x: targetCp.x, y: this.roadHeight(targetCp.x,targetCp.z)+.5, z: targetCp.z };
       this.lastClearedHeading = Math.atan2(lookTarget.x - targetCp.x, lookTarget.z - targetCp.z);
 
       if (nextIdx >= race.checkpoints.length) {
@@ -278,11 +282,22 @@ export class RaceManager {
 
       ai.pos.x += Math.sin(ai.heading) * ai.speedMs * dt;
       ai.pos.z += Math.cos(ai.heading) * ai.speedMs * dt;
-      ai.pos.y += (aiTarget.y - ai.pos.y) * Math.min(1, dt * 4);
+      const ground = this.roadHeight(ai.pos.x,ai.pos.z);
+      ai.verticalSpeed -= 15.5*dt;
+      ai.pos.y += ai.verticalSpeed*dt;
+      if (ai.pos.y <= ground) {
+        ai.pos.y = ground;
+        ai.verticalSpeed = 0;
+      }
 
       ai.entity.root.position.copy(ai.pos);
-      ai.entity.root.rotation.y = ai.heading;
-      ai.entity.updateVisuals(dt, timeSec, (ai.speedMs * dt) / 0.36, THREE.MathUtils.clamp(diff, -0.4, 0.4), [0.44, 0.44, 0.44, 0.44], {
+      const dxAxle = Math.sin(ai.heading)*1.4;
+      const dzAxle = Math.cos(ai.heading)*1.4;
+      const grade = this.roadHeight(ai.pos.x+dxAxle,ai.pos.z+dzAxle) -
+        this.roadHeight(ai.pos.x-dxAxle,ai.pos.z-dzAxle);
+      const pitch = ai.verticalSpeed === 0 ? THREE.MathUtils.clamp(-Math.atan2(grade,2.8),-.23,.23) : 0;
+      ai.entity.root.rotation.set(pitch,ai.heading,0,'YXZ');
+      ai.entity.updateVisuals(dt, timeSec, (ai.speedMs * dt) / 0.36, THREE.MathUtils.clamp(diff, -0.4, 0.4), [.36,.36,.36,.36], {
         headlights: false,
         highBeams: false,
         braking: Math.abs(diff) > 0.6,

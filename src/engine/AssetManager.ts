@@ -1,3 +1,4 @@
+import { fitRoadWheels } from '../entities/RoadWheel';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
@@ -57,6 +58,7 @@ export class AssetManager {
         }
       }
     });
+    if (url.includes('kenney-cars/')) fitRoadWheels(clone);
     return clone;
   }
 

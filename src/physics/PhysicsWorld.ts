@@ -53,11 +53,12 @@ export class PhysicsWorld {
     origin: { x: number; y: number; z: number },
     dir: { x: number; y: number; z: number },
     maxToi: number,
+    exclude?: RAPIER.RigidBody,
   ): number | null {
     if (!this.world) return null;
     const ray = new RAPIER.Ray(origin, dir);
     const flags = RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC;
-    const hit = this.world.castRay(ray, maxToi, true, flags);
+    const hit = this.world.castRay(ray, maxToi, true, flags, undefined, undefined, exclude);
     return hit ? hit.timeOfImpact : null;
   }
 

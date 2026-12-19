@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { profileStorage } from './profileStorage';
+import { persist, createJSONStorage } from 'zustand/middleware';
 import type {
   ActiveModal,
   GameSettings,
@@ -153,7 +154,6 @@ export interface GameStoreState {
   highestSpeedMph: number;
   racesCompleted: number;
   racesWon: number;
-  mobileCustomizationUnlocked: boolean;
 
   ownedVehicles: OwnedVehicle[];
   activeVehicleId: string;
@@ -177,6 +177,8 @@ export interface GameStoreState {
   activeEmote: EmoteId;
   brookhavenHome: BrookhavenHomeState;
   settings: GameSettings;
+  checkpoint: { x: number; y: number; z: number; heading: number } | null;
+  followingCatIds: string[];
 
   // Ephemeral UI State (not persisted)
   activeModal: ActiveModal;
@@ -202,7 +204,6 @@ export interface GameStoreState {
 
   applyVehicleCustomization: (ownedId: string, patch: Partial<VehicleCustomization>, cost: number) => boolean;
   applyVehicleUpgrade: (ownedId: string, patch: Partial<PerformanceUpgrades>, cost: number, useTuningKit?: boolean) => boolean;
-  unlockMobileCustomization: () => boolean;
 
   buyHouse: (houseId: string) => boolean;
   setHomeHouse: (houseId: string) => void;
@@ -223,6 +224,7 @@ export interface GameStoreState {
   toggleHouseFurniture: (item: FurnitureId) => void;
   recordJobAction: (cashReward: number, label: string) => void;
   updateSettings: (patch: Partial<GameSettings>) => void;
+  setFollowingCatIds: (catIds: string[]) => void;
   resetSave: () => void;
 }
 
@@ -250,7 +252,6 @@ export const useGameStore = create<GameStoreState>()(
       highestSpeedMph: 0,
       racesCompleted: 0,
       racesWon: 0,
-      mobileCustomizationUnlocked: false,
 
       ownedVehicles: [createStarterVehicle(), createStarterBicycle()],
       activeVehicleId: 'veh-starter-1',
@@ -274,6 +275,8 @@ export const useGameStore = create<GameStoreState>()(
       activeEmote: 'none',
       brookhavenHome: { ...DEFAULT_BROOKHAVEN_HOME },
       settings: { ...DEFAULT_SETTINGS },
+      checkpoint: null,
+      followingCatIds: [],
 
       activeModal: 'none',
       dealershipPreviewSpecId: null,
@@ -426,19 +429,6 @@ export const useGameStore = create<GameStoreState>()(
             q.kind === 'customize' && !q.claimed ? { ...q, progress: Math.min(q.target, q.progress + 1) } : q,
           ),
         }));
-        return true;
-      },
-
-      unlockMobileCustomization: () => {
-        const s = get();
-        const price = 25000;
-        if (s.mobileCustomizationUnlocked) return true;
-        if (s.cash < price) {
-          s.pushToast('Нужно €25 000 для мобильного тюнинга!', 'warn');
-          return false;
-        }
-        set({ cash: s.cash - price, mobileCustomizationUnlocked: true });
-        s.pushToast('Мобильный тюнинг открыт!', 'cash');
         return true;
       },
 
@@ -632,6 +622,8 @@ export const useGameStore = create<GameStoreState>()(
 
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
 
+      setFollowingCatIds: (catIds) => set({ followingCatIds: catIds }),
+
       resetSave: () => {
         const starter = createStarterVehicle();
         set({
@@ -642,7 +634,6 @@ export const useGameStore = create<GameStoreState>()(
           highestSpeedMph: 0,
           racesCompleted: 0,
           racesWon: 0,
-          mobileCustomizationUnlocked: false,
           ownedVehicles: [starter, createStarterBicycle()],
           activeVehicleId: starter.id,
           ownedHouses: [],
@@ -655,6 +646,13 @@ export const useGameStore = create<GameStoreState>()(
           lastDailyClaimDate: null,
           playtimeSeconds: 0,
           claimedPlaytimeMilestones: [],
+          rpJob: 'citizen',
+          equippedTool: 'none',
+          rpProfile: { ...DEFAULT_RP_PROFILE },
+          brookhavenHome: { ...DEFAULT_BROOKHAVEN_HOME },
+          settings: { ...DEFAULT_SETTINGS },
+          checkpoint: null,
+          followingCatIds: [],
           teamRole: 'citizen',
           raceResult: null,
         });
@@ -663,6 +661,8 @@ export const useGameStore = create<GameStoreState>()(
     }),
     {
       name: 'derob_driving_empire_v1',
+      storage: createJSONStorage(() => profileStorage),
+      skipHydration: true,
       partialize: (s) => ({
         cash: s.cash,
         xp: s.xp,
@@ -671,7 +671,6 @@ export const useGameStore = create<GameStoreState>()(
         highestSpeedMph: s.highestSpeedMph,
         racesCompleted: s.racesCompleted,
         racesWon: s.racesWon,
-        mobileCustomizationUnlocked: s.mobileCustomizationUnlocked,
         ownedVehicles: s.ownedVehicles,
         activeVehicleId: s.activeVehicleId,
         ownedHouses: s.ownedHouses,
@@ -690,6 +689,8 @@ export const useGameStore = create<GameStoreState>()(
         equippedTool: s.equippedTool,
         brookhavenHome: s.brookhavenHome,
         settings: s.settings,
+        checkpoint: s.checkpoint,
+        followingCatIds: s.followingCatIds,
       }),
     },
   ),

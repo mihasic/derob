@@ -249,6 +249,11 @@ export class VehicleEntity {
     this.applyCustomization(customization);
   }
 
+  spinRotors(dt: number) {
+    if (this.heliMainRotor) this.heliMainRotor.rotation.y += dt * 24;
+    if (this.heliTailRotor) this.heliTailRotor.rotation.x += dt * 36;
+  }
+
   private createBodyPaintMat(): THREE.MeshPhysicalMaterial {
     const mat = new THREE.MeshPhysicalMaterial({
       color: this.customization.primaryColor,
@@ -388,7 +393,7 @@ export class VehicleEntity {
       // Kenney Car Kit GLBs face +Z with wheelbase ~1.62 -> scale ~1.72 for realistic 4.45m proportions!
       const isSuvOrRace = this.spec.category === 'SUV' || this.spec.category === 'Hypercar';
       glb.scale.setScalar(isSuvOrRace ? 1.76 : 1.72);
-      glb.position.set(0, 0.04, 0);
+      glb.position.set(0, 0, 0);
       this.wheelHubs.forEach((h) => (h.visible = false));
 
       glb.traverse((obj) => {
@@ -424,6 +429,23 @@ export class VehicleEntity {
       const roofTop = Number.isFinite(carBox.max.y) ? carBox.max.y : 1.55;
       this.catSeatAnchor.position.set(0, roofTop - 0.02, this.spec.category === 'Police' ? -0.52 : -0.16);
 
+      // Mirror housings and reflective glass sit just outside the beltline.
+      if (roofTop < 2.45) {
+        const trim = new THREE.MeshStandardMaterial({color:0x22262a,roughness:.42});
+        const silver = new THREE.MeshStandardMaterial({color:0x9caab5,metalness:.85,roughness:.14});
+        for (const side of [-1,1]) {
+          const mirror = new THREE.Mesh(new THREE.SphereGeometry(1,14,8),trim);
+          mirror.scale.set(.18,.085,.109);
+          mirror.position.set(side*(carBox.max.x+.05),roofTop*.66,.57);
+          const lens = new THREE.Mesh(new THREE.SphereGeometry(1,12,8),silver);
+          lens.scale.set(.13,.058,.025);
+          lens.position.copy(mirror.position);
+          lens.position.z-=.084;
+          const stalk = new THREE.Mesh(new THREE.BoxGeometry(.28,.047,.05),trim);
+          stalk.position.set(side*(carBox.max.x-.115),roofTop*.66-.038,.57);
+          wrapper.add(stalk,mirror,lens);
+        }
+      }
       // Add glowing police strobe bar on top of police.glb
       if (this.spec.category === 'Police') {
         this.policeRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 0.5 });
@@ -440,7 +462,7 @@ export class VehicleEntity {
     } else if (kind === 'glb_kenney_moto') {
       // Realistic sportbike scale (~2.15m long, ~1.18m handlebar height) so the 1.82m rider sits cleanly ON TOP!
       glb.scale.setScalar(0.95);
-      glb.position.set(0, 0.04, 0);
+      glb.position.set(0, 0, 0);
       this.wheelHubs.forEach((h) => (h.visible = false));
       glb.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
@@ -882,17 +904,30 @@ export class VehicleEntity {
       container.add(fuselage);
 
       const canopy = new THREE.Mesh(new THREE.SphereGeometry(1.06, 16, 12), glassMat);
-      canopy.scale.set(0.92, 0.85, 1.25);
-      canopy.position.set(0, 1.48, 1.25);
+      canopy.scale.set(.98, .83, 1.28);
+      canopy.position.set(0, 1.51, 1.55);
       container.add(canopy);
 
-      const tailBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 4.4, 12), paintMat);
+      const tailBoom = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.145, 5.55, 16), paintMat);
       tailBoom.rotation.x = Math.PI / 2;
-      tailBoom.position.set(0, 1.55, -2.9);
+      tailBoom.position.set(0, 1.55, -3.54);
       container.add(tailBoom);
 
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.2, 0.8), secMat);
-      fin.position.set(0, 2.0, -4.9);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(.145, 1.85, .72), paintMat);
+      fin.position.set(0, 2.04, -6.1);
+      fin.rotation.x = -.35;
+      const stabilizer = new THREE.Mesh(new THREE.BoxGeometry(2.7,.1,.54),secMat);
+      stabilizer.position.set(0,1.58,-5.24);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.098,.135,.85,16),darkTrimMat);
+      shaft.position.set(0,2.7,.12);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(.32,.23,.18,16),secMat);
+      hub.position.set(0,3.05,.12);
+      container.add(stabilizer,shaft,hub);
+      const frame = new THREE.Mesh(new THREE.TorusGeometry(1,.018,8,40),darkTrimMat);
+      frame.rotation.y=Math.PI/2;
+      frame.scale.set(1.37,.89,1);
+      frame.position.copy(canopy.position);
+      container.add(frame);
       container.add(fin);
 
       // Landing skids
@@ -901,23 +936,52 @@ export class VehicleEntity {
         skid.rotation.x = Math.PI / 2;
         skid.position.set(sx, 0.14, 0.2);
         container.add(skid);
+        for (const z of [-.8,1]) {
+          const strut = new THREE.Mesh(new THREE.CylinderGeometry(.055,.055,.85,8),darkTrimMat);
+          strut.position.set(sx*.84,.51,z);
+          strut.rotation.z = Math.sign(sx)*.44;
+          container.add(strut);
+        }
+        const window = new THREE.Mesh(new THREE.SphereGeometry(1,16,10),glassMat);
+        window.position.set(sx*.98,1.52,.04);
+        window.scale.set(.125,.48,.86);
+        container.add(window);
+        const engine = new THREE.Mesh(new THREE.SphereGeometry(1,20,12),paintMat);
+        engine.scale.set(.39,.36,1.23);
+        engine.position.set(sx*.38,2.25,-.32);
+        const outlet = new THREE.Mesh(new THREE.CylinderGeometry(.185,.2,.6,16),darkTrimMat);
+        outlet.rotation.x = Math.PI/2;
+        outlet.position.set(sx*.38,2.25,-1.47);
+        const light = new THREE.Mesh(new THREE.SphereGeometry(.068,10,8),
+          new THREE.MeshBasicMaterial({color:sx<0?0x00ff88:0xff3020}));
+        light.position.set(sx*1.28,1.64,-5.24);
+        const sill = new THREE.Mesh(new THREE.BoxGeometry(.05,.07,1.65),secMat);
+        sill.position.set(sx*.995,1.04,.24);
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(.07,.04,.22),darkTrimMat);
+        handle.position.set(sx*1.07,1.18,-.21);
+        container.add(engine,outlet,light,sill,handle);
       }
 
       // Spinning main & tail rotors
       this.heliMainRotor = new THREE.Group();
-      this.heliMainRotor.position.set(0, 2.65, 0.25);
+      this.heliMainRotor.position.set(0,3.04,.12);
       for (let i = 0; i < 4; i++) {
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 3.6), darkTrimMat);
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(.24,.042,5.25), darkTrimMat);
         blade.rotation.y = (i * Math.PI) / 2;
-        blade.position.set(Math.sin(blade.rotation.y) * 1.8, 0, Math.cos(blade.rotation.y) * 1.8);
+        blade.position.set(Math.sin(blade.rotation.y)*2.65,0,Math.cos(blade.rotation.y)*2.65);
+        const tip=new THREE.Mesh(new THREE.BoxGeometry(.245,.05,.22),secMat);
+        tip.position.z=2.49;
+        blade.add(tip);
         this.heliMainRotor.add(blade);
       }
       container.add(this.heliMainRotor);
 
       this.heliTailRotor = new THREE.Group();
-      this.heliTailRotor.position.set(0.16, 1.85, -4.95);
+      this.heliTailRotor.position.set(.16,1.77,-6.02);
       const tBlade = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.15, 0.14), secMat);
-      this.heliTailRotor.add(tBlade);
+      const cross=tBlade.clone();
+      cross.rotation.x=Math.PI/2;
+      this.heliTailRotor.add(tBlade,cross);
       container.add(this.heliTailRotor);
 
       this.driverSeatAnchor.position.set(0, 0.95, 0.75);
@@ -1394,16 +1458,18 @@ export class VehicleEntity {
     lights: VehicleLightingState,
   ) {
     // 1. Wheel spin, steering & suspension travel
+    const meanTravel = suspensionLengths.reduce((sum,value)=>sum+value,0)/Math.max(1,suspensionLengths.length);
     this.wheelHubs.forEach((hub, i) => {
       if (i < 2) hub.rotation.y = steerAngle;
       if (suspensionLengths[i] !== undefined) {
-        hub.position.y = Math.max(0.18, this.wheelRadius + (0.45 - suspensionLengths[i]) * 0.55);
+        hub.position.y = Math.max(0.18, this.wheelRadius + meanTravel - suspensionLengths[i]);
       }
       this.wheelSpins[i].rotation.x += wheelSpinDelta;
     });
 
     // Spin & steer native GLB wheels (Ferrari & Kenney Car Kit!)
-    const spinSign = this.spec.modelKind === 'glb_ferrari' ? -1 : 1;
+    const spinSign = this.spec.modelKind === 'glb_ferrari' ? -1 :
+      this.spec.modelKind === 'glb_kenney_car' ? .36/.516 : 1;
     this.glbNativeWheels.forEach((w) => {
       w.rotation.x += wheelSpinDelta * spinSign;
     });
@@ -1426,8 +1492,7 @@ export class VehicleEntity {
     }
 
     // Helicopter rotor & Airplane propeller spin!
-    if (this.heliMainRotor) this.heliMainRotor.rotation.y += dt * 24;
-    if (this.heliTailRotor) this.heliTailRotor.rotation.x += dt * 36;
+    this.spinRotors(dt);
     if (this.planePropeller) this.planePropeller.rotation.z += dt * (18 + Math.abs(wheelSpinDelta) * 28);
 
     // 2. Headlights & High Beams

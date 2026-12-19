@@ -133,7 +133,7 @@ test.describe('Driving Empire Web — Full E2E & Visual Audit', () => {
     await page.waitForTimeout(600);
     await page.screenshot({ path: 'test-results/06-night-driving.png' });
 
-    // 8. Reload & verify localStorage persistence (Ferrari + Engine Level 1 + Paint #eab308)
+    // 8. Reload & verify IndexedDB persistence (Ferrari + Engine Level 1 + Paint #eab308)
     await page.reload();
     await page.waitForSelector('[data-testid="cash-display"]');
     const persisted = await page.evaluate(() => {
@@ -488,30 +488,21 @@ test.describe('Driving Empire Web — Full E2E & Visual Audit', () => {
     expect(bedroomCam.z).toBeLessThan(108.1); // Camera stayed cleanly INSIDE Bedroom 1 (did NOT clip past partition wall z=108)!
     expect(bedroomCam.y).toBeLessThan(4.8);   // Camera stayed cleanly below Floor 2 ceiling!
 
-    // Walk up the wooden staircase onto Floor 2 (y >= 4.8m)!
-    await page.evaluate(() => {
-      const h = (window as unknown as { __DEROB__: { teleport: (p: { x: number; y: number; z: number }, r: number) => void } }).__DEROB__;
-      h.teleport({ x: 42 + 10.45, y: 0.3, z: 108 + 7.7 }, Math.PI);
-    });
+    // Walk both flights and turn on the landing without teleporting between them.
+    await page.evaluate(() => window.__DEROB__.engine.teleportTo({ x: 52.25, y: .2, z: 115.7 }, Math.PI));
     await page.keyboard.down('KeyW');
-    await page.waitForTimeout(1050);
+    await page.waitForFunction(() => window.__DEROB__.engine.avatar.root.position.z < 110.6);
     await page.keyboard.up('KeyW');
-    const upstairsY = await page.evaluate(
-      () => (window as unknown as { __DEROB__: DerobHandle }).__DEROB__.telemetry.playerPos.y,
-    );
-    expect(upstairsY).toBeGreaterThan(4.5); // Walked smoothly up to Floor 2!
-    // Verify the top stair landing opens cleanly into Floor 2 hallway (can walk -X past stairwell railing)
-    await page.evaluate(() => {
-      const h = (window as unknown as { __DEROB__: { teleport: (p: { x: number; y: number; z: number }, r: number) => void } }).__DEROB__;
-      h.teleport({ x: 42 + 10.2, y: 5.1, z: 108 + 1.0 }, -Math.PI / 2);
+    const landing = await page.evaluate(() => {
+      const { engine } = window.__DEROB__;
+      engine.cameraCtrl.orbitYaw = Math.PI / 2;
+      return engine.avatar.root.position.y;
     });
+    expect(landing).toBeCloseTo(2.4,0);
     await page.keyboard.down('KeyW');
-    await page.waitForTimeout(450);
+    await page.waitForFunction(() => window.__DEROB__.engine.avatar.root.position.x < 47);
     await page.keyboard.up('KeyW');
-    const landedHallX = await page.evaluate(
-      () => (window as unknown as { __DEROB__: DerobHandle }).__DEROB__.telemetry.playerPos.x,
-    );
-    expect(landedHallX).toBeLessThan(50.8); // Walked straight from top of stairs into Floor 2 hall!
+    expect(await page.evaluate(() => window.__DEROB__.engine.avatar.root.position.y)).toBeGreaterThan(4.8);
 
     await page.evaluate(() => {
       const h = (window as unknown as { __DEROB__: { teleport: (p: { x: number; y: number; z: number }, r: number) => void } }).__DEROB__;
