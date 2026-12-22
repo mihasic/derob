@@ -223,16 +223,25 @@ export class Airfield {
     const plane = this.active!;
     const p = plane.group.position;
     const airborne = p.y > 0.16;
-    const steer =
+    const steer = THREE.MathUtils.clamp(
       Number(input.left || this.held.has('left')) -
-      Number(input.right || this.held.has('right')) -
-      input.touchSteer;
-    const brake = input.backward || this.held.has('backward') || input.touchBrake > 0;
-    const thrust = input.forward || this.held.has('forward') || input.touchThrottle > 0;
+        Number(input.right || this.held.has('right')) -
+        input.touchSteer,
+      -1,
+      1,
+    );
+    const brake = input.backward || this.held.has('backward') || input.touchBrake > 0.15;
+    const thrustAmount = input.forward || this.held.has('forward') ? 1 : input.touchThrottle;
+    const thrust = thrustAmount > 0.15;
     const up = input.handbrake || this.held.has('handbrake') || input.touchHandbrake;
     const next = plane.rotorcraft
       ? {
-          speed: THREE.MathUtils.damp(this.speed, airborne && thrust ? plane.max : 0, thrust ? 0.32 : 1.3, dt),
+          speed: THREE.MathUtils.damp(
+            this.speed,
+            airborne && thrust ? plane.max * thrustAmount : 0,
+            thrust ? 0.32 : 1.3,
+            dt,
+          ),
           heading: this.heading + steer * 1.22 * dt,
           bank: THREE.MathUtils.damp(this.bank, airborne ? steer * 0.22 : 0, 4, dt),
           climb: THREE.MathUtils.damp(this.climb, brake ? -5 : up ? 10 : 0, 3, dt),

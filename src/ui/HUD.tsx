@@ -27,7 +27,7 @@ import { telemetry } from '../store/telemetry';
 import { getLicenseForXp, useGameStore } from '../store/useGameStore';
 import { Speedometer } from './Speedometer';
 import { Minimap } from './Minimap';
-import { isTouchDeviceDetected, TouchControls } from './TouchControls';
+import { isTouchControlsEnabled } from './TouchControls';
 import { DealershipModal } from './DealershipModal';
 import { GarageModal } from './GarageModal';
 import { LiveRaceHUD, RacesModal } from './RacesModal';
@@ -78,7 +78,7 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
     };
   }, []);
 
-  const touchActive = touchControls === 'on' || (touchControls === 'auto' && isTouchDeviceDetected());
+  const touchActive = isTouchControlsEnabled(touchControls);
 
   const compact = touchActive || window.matchMedia('(max-width: 1100px), (max-height: 700px)').matches;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -172,12 +172,14 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
       <div className="absolute top-5 left-1/2 -translate-x-1/2 de-glass px-6 py-3 rounded-xl">
         Парашют · {Math.round(chute.position.y)} м
       </div>
-      <div className="absolute bottom-5 w-full flex justify-center flex-wrap gap-2">
-        {([['left','A ◀'],['right','D ▶'],['forward','W Вперёд'],['backward','S Быстрый спуск']] as const).map(([key,label])=>
-          <button key={key} className="pointer-events-auto touch-none de-glass rounded-xl p-4"
-            onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);chute.held.add(key)}}
-            onLostPointerCapture={()=>chute.held.delete(key)}>{label}</button>)}
-      </div>
+      {!touchActive && (
+        <div className="absolute bottom-5 w-full flex justify-center flex-wrap gap-2">
+          {([['left','A ◀'],['right','D ▶'],['forward','W Вперёд'],['backward','S Быстрый спуск']] as const).map(([key,label])=>
+            <button key={key} className="pointer-events-auto touch-none de-glass rounded-xl p-4"
+              onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);chute.held.add(key)}}
+              onLostPointerCapture={()=>chute.held.delete(key)}>{label}</button>)}
+        </div>
+      )}
     </div>;
   }
   if (engine && field?.active) {
@@ -212,29 +214,31 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
           onClick={()=>engine.toggleEnterExitVehicle()} disabled={pos.y<=.16 && field.speed>=2}>
           {pos.y>.16?'F · Прыжок с парашютом':field.speed>=2?'S · Остановитесь для выхода':'F · Выйти'}
         </button>
-        <div className="absolute bottom-5 w-full flex flex-wrap justify-center gap-2">
-          {(
-            [
-              ['left', 'A ◀'],
-              ['right', 'D ▶'],
-              ['forward', 'W Газ'],
-              ['backward', 'S ↓ Тормоз'],
-              ['handbrake', 'Space ↑'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              className="pointer-events-auto touch-none select-none de-glass rounded-xl px-4 py-4 active:bg-cyan-700"
-              onPointerDown={(e) => {
-                e.currentTarget.setPointerCapture(e.pointerId);
-                field.held.add(key);
-              }}
-              onLostPointerCapture={() => field.held.delete(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {!touchActive && (
+          <div className="absolute bottom-5 w-full flex flex-wrap justify-center gap-2">
+            {(
+              [
+                ['left', 'A ◀'],
+                ['right', 'D ▶'],
+                ['forward', 'W Газ'],
+                ['backward', 'S ↓ Тормоз'],
+                ['handbrake', 'Space ↑'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                className="pointer-events-auto touch-none select-none de-glass rounded-xl px-4 py-4 active:bg-cyan-700"
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  field.held.add(key);
+                }}
+                onLostPointerCapture={() => field.held.delete(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -664,7 +668,6 @@ export const HUD: React.FC<Props> = ({ engineRef }) => {
         </>
       )}
 
-      <TouchControls engineRef={engineRef} />
       {/* Live Race Telemetry, 3-2-1-GO & Post-Race Podium */}
       <LiveRaceHUD engineRef={engineRef} />
 

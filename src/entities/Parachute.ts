@@ -46,9 +46,15 @@ export class Parachute extends THREE.Group {
   }
 
   step(dt: number, input: InputState) {
-    const steer = Number(input.left || this.held.has('left')) - Number(input.right || this.held.has('right'));
-    const descend = input.backward || this.held.has('backward');
-    const accelerate = input.forward || this.held.has('forward');
+    const steer = THREE.MathUtils.clamp(
+      Number(input.left || this.held.has('left')) -
+        Number(input.right || this.held.has('right')) -
+        input.touchSteer,
+      -1,
+      1,
+    );
+    const descend = input.backward || this.held.has('backward') || input.touchBrake > 0.15;
+    const accelerate = input.forward || this.held.has('forward') || input.touchThrottle > 0.15;
     this.elapsed += dt;
     const open = THREE.MathUtils.smoothstep(this.elapsed, 0, 0.65);
     this.scale.set(0.1 + 0.9 * open, 0.6 + 0.4 * open, 0.1 + 0.9 * open);

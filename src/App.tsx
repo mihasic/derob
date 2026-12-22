@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { GameEngine } from './engine/GameEngine';
 import { HUD } from './ui/HUD';
+import { TouchControls } from './ui/TouchControls';
 
 export const App: React.FC = () => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -58,6 +59,7 @@ export const App: React.FC = () => {
       )}
 
       {ready && <HUD engineRef={engineRef} />}
+      {ready && <TouchControls engineRef={engineRef} />}
     </div>
   );
 };

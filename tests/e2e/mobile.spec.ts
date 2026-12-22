@@ -53,6 +53,51 @@ test('a nearby cat does not replace the car entry prompt after exiting', async (
   await expect(page.getByTestId('touch-driving-controls')).toBeVisible();
 });
 
+test('touch flight controls work for planes, helicopters, and parachutes without overlap', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('touch-joystick')).toBeVisible();
+
+  // 1. Airfield plane: toggle throttle + hold climb simultaneously
+  await page.evaluate(() => {
+    const { engine } = window.__DEROB__;
+    const plane = engine.map.airfield.planes[0];
+    engine.teleportTo({ x: plane.stand.x + 2, y: 0.1, z: plane.stand.z + 2 });
+    engine.toggleEnterExitVehicle();
+  });
+  await expect(page.getByTestId('touch-plane-controls')).toBeVisible();
+  await expect(page.getByTestId('touch-onfoot-controls')).toBeHidden();
+  await page.getByTestId('touch-throttle-toggle').tap();
+  await expect(page.getByTestId('touch-throttle-toggle')).toContainText('ГАЗ ВКЛ');
+  expect(await page.evaluate(() => window.__DEROB__.engine.input.state.touchThrottle)).toBe(1);
+
+  // 2. Deploy parachute mid-air and verify dedicated parachute touch controls
+  await page.evaluate(() => {
+    const { engine } = window.__DEROB__;
+    const field = engine.map.airfield;
+    field.active!.group.position.y = 40;
+    engine.toggleEnterExitVehicle();
+  });
+  await expect(page.getByTestId('touch-parachute-controls')).toBeVisible();
+  await expect(page.getByTestId('touch-onfoot-controls')).toBeHidden();
+  const chuteLeft = page.getByTestId('touch-steer-left');
+  await expect(chuteLeft).toBeVisible();
+  await expect(page.getByTestId('touch-glide')).toBeVisible();
+  await expect(page.getByTestId('touch-descend')).toBeVisible();
+
+  // 3. Airfield helicopter: flight stick + climb/descend pads
+  await page.evaluate(() => {
+    const { engine } = window.__DEROB__;
+    engine.parachute.visible = false;
+    const heli = engine.map.airfield.helicopters[0];
+    engine.teleportTo({ x: heli.stand.x, y: 0.1, z: heli.stand.z + 4 });
+    engine.toggleEnterExitVehicle();
+  });
+  await expect(page.getByTestId('touch-helicopter-controls')).toBeVisible();
+  await expect(page.getByTestId('touch-flight-stick')).toBeVisible();
+  await expect(page.getByTestId('touch-climb')).toBeVisible();
+  await expect(page.getByTestId('touch-descend')).toBeVisible();
+});
+
 test.describe('iPad desktop browsing mode', () => {
   test.use({
     viewport: { width: 1080, height: 810 },
